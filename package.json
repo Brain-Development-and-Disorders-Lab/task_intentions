@@ -131,6 +131,7 @@
     },
     "files": [
       "electron/**",
+      "!electron/*.{png,ico}",
       "dist/**",
       "!dist/*.map",
       "!node_modules/**"
@@ -146,7 +147,8 @@
           "arch": "universal"
         }
       ],
-      "identity": null
+      "identity": null,
+      "icon": "electron/icon.png"
     },
     "win": {
       "target": [
@@ -154,7 +156,8 @@
           "target": "zip",
           "arch": "x64"
         }
-      ]
+      ],
+      "icon": "electron/icon.ico"
     }
   }
 }
