@@ -1,0 +1,25 @@
+{
+  "manipulations": {
+    "partner": "default",
+    "requireID": false,
+    "useButtonInput": true,
+    "useOfflinePackages": true,
+    "enableSocialStatusQuestionnaire": false,
+    "enableEndingQuestionnaires": false,
+    "useAdultQuestionnaires": false,
+    "enableStatusPhaseOne": false,
+    "enableStatusPhaseTwo": false,
+    "enableStatusPhaseThree": false,
+    "isPartnerHighStatusPhaseOne": false,
+    "isPartnerHighStatusPhaseTwo": false,
+    "isPartnerHighStatusPhaseThree": false,
+    "enableCyberball": false,
+    "cyberballIsInclusive": true,
+    "cyberballIsPartnerHighStatus": true
+  },
+  "features": {
+    "enableFullscreen": true,
+    "enablePreviousExperimentPrompt": false,
+    "enableTutorialOverlay": true
+  }
+}

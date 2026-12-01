@@ -69,6 +69,12 @@ import "jspsych-attention-check";
 // Import the custom plugin before adding it to the timeline
 import "src/plugin";
 
+// Apply the settings from `config.json` when running in Electron
+if (window.electron) {
+  Object.assign(Configuration.manipulations, window.electron.config.manipulations);
+  Object.assign(Configuration.features, window.electron.config.features);
+}
+
 // Create a new Experiment instance
 const experiment = new Experiment(Configuration);
 consola.info("Experiment start:", new Date().toISOString());
@@ -99,6 +105,7 @@ document.addEventListener("keydown", event => {
 const experimentID = `${Configuration.studyName}-${uuidv4()}`;
 experiment.getState().set("experimentID", experimentID);
 initializeLocalStorage(experimentID);
+window.electron?.saveConfiguration(experimentID);
 
 // Generate status values for participant and partner during actual trials
 const {
@@ -868,9 +875,8 @@ if (Configuration.manipulations.enableStatusPhaseOne) {
 // Set and store the data collection
 let dataCollection: Row[];
 
-// Detect if we are running locally (use test data)
-// or online (use the configured individual data)
-if (process.env.NODE_ENV === "development" || Configuration.manipulations.partner === "test") {
+// Use the shorter set of test trials when `partner` is "test"
+if (Configuration.manipulations.partner === "test") {
   dataCollection = Test;
   consola.info(`Loading test stage one partner`);
 } else {

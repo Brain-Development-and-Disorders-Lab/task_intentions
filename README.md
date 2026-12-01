@@ -16,9 +16,11 @@ _All recent versions include features from earlier versions._
 ### Development
 
 - `pnpm clean`: Remove all client build artefacts and logs.
-- `pnpm build`: Create a production build of the client.
-- `pnpm lint`: Run the client source code through ESLint to check for any style violations.
 - `pnpm start`: Start a Webpack HMR-compatible development server to preview the client locally on [localhost:8080](http://localhost:8080).
+- `pnpm start:electron`: Build the client and open it in Electron (reads `config.json` in the repository root).
+- `pnpm build:gorilla`: Build the client into `dist/`; upload `dist/index.js` to Gorilla.
+- `pnpm build:macos` / `pnpm build:windows`: Build the client and package it as an Electron app zip for macOS (universal) or Windows (x64), placed in `release/`.
+- `pnpm lint:check` / `pnpm lint:fix`: Check or fix formatting (Prettier) and style (ESLint).
 - `pnpm test`: Run all client tests.
 
 ## Components
@@ -33,7 +35,7 @@ After installing pnpm, run `pnpm install` in the top-level repository directory 
 
 | Parameter                           | Type    | Description                                         | Notes                                                                                                                                               |
 | ----------------------------------- | ------- | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **partner**                         | string  | Sets the partner type for testing purposes          | `"test"` is a shorter collection of trials, otherwise use `"default"`                                                                               |
+| **partner**                         | string  | Sets the partner type for testing purposes          | Defaults to `"default"` (the full set of trials); set to `"test"` for a shorter collection of trials                                                |
 | **requireID**                       | boolean | Controls whether participant ID is required         |                                                                                                                                                     |
 | **useButtonInput**                  | boolean | Enables button-based input scheme                   | Includes additional instructions, enables selection indicators for all screens                                                                      |
 | **useOfflinePackages**              | boolean | Enables offline R package usage                     | Only use for local deployments                                                                                                                      |
@@ -50,14 +52,39 @@ After installing pnpm, run `pnpm install` in the top-level repository directory 
 | **cyberballIsInclusive**            | boolean | Controls whether Cyberball task is inclusive        | Cyberball operates in inclusion mode when `true`, otherwise operating in exclusion mode, changes to probabilities can be made in `configuration.ts` |
 | **cyberballIsPartnerHighStatus**    | boolean | Sets partner as high status in Cyberball task       | Shows social status display above Partner A, partner has high status when `true`, otherwise low status when `false`                                 |
 
-#### Offline Usage
+#### Deployment
 
-The task includes a `packages` directory containing all required R packages. To use these packages, set the `useOfflinePackages` manipulation within `Configuration.ts` to `true`. Each package was built and prepared using the [rwasm](https://r-wasm.github.io/rwasm/articles/rwasm.html) tool.
+Both contexts below use the same webpack build in `dist/`.
 
-Use the `pnpm build` command to build the client with the offline packages, build output is placed in the `dist` directory. To run the task, use the `pnpm start` command if running from source code. If using a compiled version of the task, start an instance of `http-server` in the directory containing `index.html`.
+##### Online (Gorilla)
 
-> [!IMPORTANT]
-> For offline operation, `http-server` or an equivalent **must** be used to host and run the experiment locally, otherwise requests to use the `WebR` runtime will be blocked by the browser.
+Run `pnpm build:gorilla`, then upload `dist/index.js` to Gorilla. The manipulations above are read from Gorilla by [Neurocog.js](https://github.com/Brain-Development-and-Disorders-Lab/Neurocog.js), so define them in Gorilla with the same names.
+
+##### Offline (Electron, Windows and macOS)
+
+Run `pnpm build:macos` and `pnpm build:windows` (both work from a Mac), then share the zip files from `release/`. The app includes the R packages in `data/packages` (prepared with [rwasm](https://r-wasm.github.io/rwasm/articles/rwasm.html)), so it runs without an internet connection.
+
+**Setup:** unzip the app into a folder. The apps are not signed, so the first launch needs one extra step:
+
+- **Windows:** open `Intentions Game.exe`. If Windows SmartScreen appears, click _More info_, then _Run anyway_.
+- **macOS:** in Terminal, from the folder containing the app, run `xattr -dr com.apple.quarantine "Intentions Game.app"`, then open the app. Without this, macOS runs the app from a temporary location and it cannot find `config.json`.
+
+**Configuration:** settings are read from `config.json` in the same folder as the app (beside `Intentions Game.exe` or `Intentions Game.app`). If it does not exist, it is created with the default settings on first launch. Edit it and restart the app to change the settings; the app does not need rebuilding. The file may contain any of the settings in [`electron/config.default.json`](electron/config.default.json): the manipulations above, plus the `enableFullscreen`, `enablePreviousExperimentPrompt`, and `enableTutorialOverlay` features. Unknown settings or values of the wrong type stop the app with an error message. For example:
+
+```json
+{
+  "manipulations": { "partner": "default", "enableCyberball": true },
+  "features": { "enablePreviousExperimentPrompt": true }
+}
+```
+
+**Data:** each run saves two files to the Downloads folder:
+
+- `<experimentID>_config.json`: the settings used, saved when the task starts.
+- `<experimentID>_data.csv`: the task data, saved when the task finishes.
+
+> [!NOTE]
+> When adding a manipulation to `src/configuration.ts`, also add it to `electron/config.default.json`. A test checks that the two match.
 
 ## Additional Features
 

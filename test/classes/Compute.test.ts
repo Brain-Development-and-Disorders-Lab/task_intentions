@@ -119,8 +119,8 @@ describe("Compute", () => {
       compute = new Compute();
 
       expect(WebR).toHaveBeenCalledWith({
-        repoUrl: "http://localhost:8080/packages",
-        baseUrl: "http://localhost:8080/webr-0.4.2/",
+        repoUrl: new URL("packages", document.baseURI).href,
+        baseUrl: new URL("webr-0.4.2/", document.baseURI).href,
       });
       expect(compute.isReady()).toBe(false);
     });

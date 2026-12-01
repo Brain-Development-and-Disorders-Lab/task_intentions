@@ -5,6 +5,8 @@ allowBuilds:
   '@parcel/watcher': true
   canvas: true
   core-js: false
+  electron: true
+  electron-winstaller: false
   es5-ext: false
   esbuild: false
   fsevents: false

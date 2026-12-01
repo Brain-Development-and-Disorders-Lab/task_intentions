@@ -3,14 +3,17 @@
   "version": "1.7.13",
   "description": "Intentions Game",
   "private": true,
-  "main": "dist/index.js",
+  "main": "electron/main.js",
   "types": "types/index.d.ts",
   "scripts": {
     "clean": "gulp clean",
-    "build": "webpack --config webpack.prod.js",
+    "start": "webpack serve --config webpack.dev.js",
+    "start:electron": "pnpm build:gorilla && electron .",
+    "build:gorilla": "webpack --config webpack.prod.js",
+    "build:macos": "pnpm build:gorilla && electron-builder --mac",
+    "build:windows": "pnpm build:gorilla && electron-builder --win",
     "lint:check": "prettier --check . && eslint .",
     "lint:fix": "prettier --write . && eslint . --fix",
-    "start": "webpack serve --config webpack.dev.js",
     "test": "jest"
   },
   "repository": {
@@ -67,6 +70,8 @@
     "css-loader": "^5.2.6",
     "csv-loader": "^3.0.3",
     "del": "^6.0.0",
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0",
     "eslint": "^7.22.0",
     "eslint-config-google": "^0.14.0",
     "eslint-config-prettier": "^8.5.0",
@@ -118,5 +123,35 @@
     "regenerator-runtime": "^0.13.9",
     "uuid": "^11.1.0",
     "webr": "^0.4.2"
+  },
+  "build": {
+    "productName": "Intentions Game",
+    "appId": "com.bddl.intentions-game",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "electron/**",
+      "dist/**",
+      "!node_modules/**"
+    ],
+    "npmRebuild": false,
+    "mac": {
+      "target": [
+        {
+          "target": "zip",
+          "arch": "universal"
+        }
+      ],
+      "identity": null
+    },
+    "win": {
+      "target": [
+        {
+          "target": "zip",
+          "arch": "x64"
+        }
+      ]
+    }
   }
 }

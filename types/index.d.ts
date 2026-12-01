@@ -13,6 +13,9 @@ import type { Experiment } from "neurocog";
 // Compute class
 import type Compute from "src/classes/Compute";
 
+// Experiment configuration
+import type { Configuration } from "src/configuration";
+
 // Module declaration
 export module "intentions-game" {}
 
@@ -21,6 +24,14 @@ declare global {
   interface Window {
     Experiment: Experiment;
     Compute: Compute;
+    // Defined only when running in Electron, see `electron/preload.js`
+    electron?: {
+      config: {
+        manipulations: typeof Configuration.manipulations;
+        features: Partial<typeof Configuration.features>;
+      };
+      saveConfiguration: (experimentID: string) => void;
+    };
   }
 }
 

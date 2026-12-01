@@ -25,9 +25,9 @@ import { Configuration } from "src/configuration";
 import { WebR } from "webr";
 import { WebRDataJsNode } from "webr/dist/webR/robj";
 
-// Location of repository storing R packages
-const OFFLINE_BASE_URL = "http://localhost:8080/webr-0.4.2/";
-const OFFLINE_REPOSITORY_URL = "http://localhost:8080/packages";
+// Locations of the WebR runtime and R package repository, relative to the page
+const OFFLINE_BASE_URL = new URL("webr-0.4.2/", document.baseURI).href;
+const OFFLINE_REPOSITORY_URL = new URL("packages", document.baseURI).href;
 
 // R script to install all required packages from an offline location
 const INSTALL_PACKAGES = `webr::install("matlab")

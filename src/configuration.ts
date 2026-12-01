@@ -21,7 +21,7 @@ export const Configuration = {
 
   // Experimental manipulations that are configured in Gorilla
   manipulations: {
-    partner: "test",
+    partner: "default",
     requireID: false,
     useButtonInput: true,
     useOfflinePackages: true,
