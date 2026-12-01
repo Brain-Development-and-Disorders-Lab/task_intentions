@@ -25,7 +25,7 @@ Download the files from the latest [release](https://github.com/Brain-Developmen
 
 ### Online (Gorilla)
 
-Upload `index.js` to a Gorilla task and define the manipulations below in Gorilla with the same names. Set `useOfflinePackages` to `false`. See [Running on Gorilla](https://github.com/Brain-Development-and-Disorders-Lab/task_intentions/wiki/Running-on-Gorilla).
+Upload `index.js` to a Gorilla task and define the manipulations below in Gorilla with the same names. Set `useOfflinePackages` to `false`. See [Running Online](https://github.com/Brain-Development-and-Disorders-Lab/task_intentions/wiki/Running-Online).
 
 ### Offline (Windows and macOS)
 
@@ -34,7 +34,7 @@ Unzip the app into a folder. The apps are not signed, so the first launch needs 
 - **Windows:** open `Intentions Game.exe`. If SmartScreen appears, click _More info_, then _Run anyway_.
 - **macOS:** in Terminal, from the folder containing the app, run `xattr -dr com.apple.quarantine "Intentions Game.app"`, then open the app.
 
-Settings are read from `config.json` beside the app, which is created with the defaults on first launch. Edit it and restart the app to change them. Each run saves `<experimentID>_config.json` and `<experimentID>_data.csv` to the Downloads folder. See [Running Offline (Electron)](https://github.com/Brain-Development-and-Disorders-Lab/task_intentions/wiki/Running-Offline-Electron).
+Settings are read from `config.json` beside the app, which is created with the defaults on first launch. Edit it and restart the app to change them. Each run saves `<experimentID>_config.json` and `<experimentID>_data.csv` to the Downloads folder. See [Running Offline](https://github.com/Brain-Development-and-Disorders-Lab/task_intentions/wiki/Running-Offline).
 
 ## Configuration
 
