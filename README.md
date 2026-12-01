@@ -86,6 +86,17 @@ Run `pnpm build:macos` and `pnpm build:windows` (both work from a Mac), then sha
 > [!NOTE]
 > When adding a manipulation to `src/configuration.ts`, also add it to `electron/config.default.json`. A test checks that the two match.
 
+##### Releases
+
+Pushing a version tag builds both Electron apps and the Gorilla bundle in GitHub Actions (`.github/workflows/release.yml`) and publishes them as a GitHub release, with notes generated from the merged pull requests. Update `version` in `package.json` first, since the tag must match it:
+
+```sh
+git tag v1.7.14
+git push origin v1.7.14
+```
+
+The release contains the macOS and Windows zip files and `index.js` for Gorilla.
+
 ## Additional Features
 
 - Alternate input scheme for usage with MRI controllers. Keys `1` and `2` used to move UI selection cursor, `3` used to interact with UI element. Experiment collects `5` key input timestamps (in Unix epoch format) and stores at the end of the data file.
