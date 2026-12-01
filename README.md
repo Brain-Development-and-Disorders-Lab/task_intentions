@@ -15,7 +15,7 @@ Full documentation is in the [wiki](https://github.com/Brain-Development-and-Dis
 | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
 | [v1.7.13](https://github.com/Brain-Development-and-Disorders-Lab/task_intentions/releases/tag/v1.7.13) | Latest. Social status, Cyberball and questionnaires that can be turned on or off. Package management moved to [pnpm](https://pnpm.io/). |
 | [v1.7.2](https://github.com/Brain-Development-and-Disorders-Lab/task_intentions/releases/tag/v1.7.2)   | Button-box input for MRI, with a trigger waiting period. The partner model runs in the browser with WebR, so no server is needed.       |
-| [v1.7.0](https://github.com/Brain-Development-and-Disorders-Lab/task_intentions/releases/tag/v1.7.0)   |  Three-stage task. The partner model runs on an external server.                                                                        |
+| [v1.7.0](https://github.com/Brain-Development-and-Disorders-Lab/task_intentions/releases/tag/v1.7.0)   | Three-stage task. The partner model runs on an external server.                                                                         |
 
 Each version includes the features of earlier versions. See [CHANGELOG.md](CHANGELOG.md) for details.
 
