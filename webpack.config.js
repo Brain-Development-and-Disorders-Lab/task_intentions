@@ -9,14 +9,26 @@ const HtmlWebpackPlugin = require("html-webpack-plugin");
 module.exports = {
   entry: "./src/index.tsx",
   target: ["web", "es5"],
-  devtool: "inline-source-map",
+  devtool: "source-map",
   plugins: [
     new HtmlWebpackPlugin({ title: "Intentions Game" }),
-    // WebR runtime and R packages, loaded by `src/classes/Compute.ts` at runtime
+    // WebR runtime and R package binaries
     new CopyPlugin({
       patterns: [
-        { from: "data/webr-0.4.2", to: "webr-0.4.2/" },
-        { from: "data/packages", to: "packages/" },
+        {
+          from: "data/webr-0.4.2",
+          to: "webr-0.4.2/",
+          globOptions: {
+            ignore: [
+              "**/*.map",
+              "**/webr.mjs",
+              "**/webr-serviceworker.js",
+              "**/vfs/**/{help,html,doc,tests,translations,tcltk,proj,gdal,udunits}.{data.gz,js.metadata}",
+              "**/vfs/usr/share/fonts/**",
+            ],
+          },
+        },
+        { from: "data/packages/bin", to: "packages/bin/" },
       ],
     }),
   ],

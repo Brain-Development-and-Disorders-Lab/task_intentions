@@ -132,7 +132,11 @@
     "files": [
       "electron/**",
       "dist/**",
+      "!dist/*.map",
       "!node_modules/**"
+    ],
+    "electronLanguages": [
+      "en-US"
     ],
     "npmRebuild": false,
     "mac": {
