@@ -1,15 +1,12 @@
 /**
- * @file 'Trial' screen tests
+ * @file Tests for the `Trial` screen.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
-// React import
 import React from "react";
 
-// Test utilities
 import { waitFor, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 
-// Custom render function
 import { render } from "test/utils/functions";
 
 // Wrapper component
@@ -23,7 +20,6 @@ jest.mock("jspsych");
 import { Experiment } from "neurocog";
 jest.mock("neurocog");
 
-// Custom types
 import { Display, RecursivePartial, Screens } from "types";
 
 // Mock the Configuration
@@ -45,18 +41,14 @@ jest.mock("src/configuration", () => ({
       isPartnerHighStatusPhaseTwo: false,
       isPartnerHighStatusPhaseThree: false,
     },
+    features: {
+      enableTutorialOverlay: false,
+    },
     statusDisplay: {
       low: 55,
       high: 80,
       variance: 2,
     },
-  },
-}));
-
-// Mock the Flags
-jest.mock("src/flags", () => ({
-  Flags: {
-    isEnabled: jest.fn().mockReturnValue(false),
   },
 }));
 
@@ -78,8 +70,6 @@ test("loads and displays Trial screen", async () => {
     trial_number: 0,
     display: "playerChoice",
     isPractice: false,
-    participantPoints: 5,
-    partnerPoints: 7,
     options: {
       one: {
         participant: 1,
@@ -109,8 +99,6 @@ const createTrialProps = (display: Display, isPractice = false): Screens.Trial =
   trial_number: 0,
   display,
   isPractice,
-  participantPoints: 5,
-  partnerPoints: 7,
   options: {
     one: {
       participant: 1,
@@ -164,8 +152,6 @@ const checkStatusVisibilitySimple = async (shouldBeVisible: boolean) => {
 describe("Status component conditional display", () => {
   // Import the mocked modules
   // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const { Flags } = require("src/flags");
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
   const { Configuration } = require("src/configuration");
 
   beforeEach(() => {
@@ -173,16 +159,12 @@ describe("Status component conditional display", () => {
     jest.clearAllMocks();
 
     // Set default values
-    Flags.isEnabled.mockReturnValue(false);
     Configuration.manipulations.enableStatusPhaseOne = false;
     Configuration.manipulations.enableStatusPhaseTwo = false;
     Configuration.manipulations.enableStatusPhaseThree = false;
   });
 
-  test("Status component not visible when enableStatusDisplay flag is false", async () => {
-    // Set up: enableStatusDisplay flag is false (default)
-    Flags.isEnabled.mockReturnValue(false);
-
+  test("Status component not visible when no phase manipulation is enabled", async () => {
     const props = createTrialProps("playerChoice", false);
     render(<Wrapper display={"playerChoice"} props={props} />);
 
@@ -190,8 +172,6 @@ describe("Status component conditional display", () => {
   });
 
   test("Status component not visible during practice trials", async () => {
-    // Set up: enableStatusDisplay flag is true, but it's a practice trial
-    Flags.isEnabled.mockReturnValue(true);
     Configuration.manipulations.enableStatusPhaseOne = true;
 
     const props = createTrialProps("playerChoice", true); // isPractice: true
@@ -200,9 +180,7 @@ describe("Status component conditional display", () => {
     await checkStatusVisibility(false);
   });
 
-  test("Status component visible for Phase 1 when both flag and phase manipulation are enabled", async () => {
-    // Set up: enableStatusDisplay flag is true and Phase 1 manipulation is enabled
-    Flags.isEnabled.mockReturnValue(true);
+  test("Status component visible for Phase 1 when the phase manipulation is enabled", async () => {
     Configuration.manipulations.enableStatusPhaseOne = true;
 
     const props = createTrialProps("playerChoice", false);
@@ -211,9 +189,7 @@ describe("Status component conditional display", () => {
     await checkStatusVisibility(true);
   });
 
-  test("Status component not visible for Phase 1 when flag is enabled but phase manipulation is disabled", async () => {
-    // Set up: enableStatusDisplay flag is true but Phase 1 manipulation is disabled
-    Flags.isEnabled.mockReturnValue(true);
+  test("Status component not visible for Phase 1 when the phase manipulation is disabled", async () => {
     Configuration.manipulations.enableStatusPhaseOne = false;
 
     const props = createTrialProps("playerChoice", false);
@@ -222,9 +198,7 @@ describe("Status component conditional display", () => {
     await checkStatusVisibility(false);
   });
 
-  test("Status component visible for Phase 2 when both flag and phase manipulation are enabled", async () => {
-    // Set up: enableStatusDisplay flag is true and Phase 2 manipulation is enabled
-    Flags.isEnabled.mockReturnValue(true);
+  test("Status component visible for Phase 2 when the phase manipulation is enabled", async () => {
     Configuration.manipulations.enableStatusPhaseTwo = true;
 
     const props = createTrialProps("playerGuess", false);
@@ -233,9 +207,7 @@ describe("Status component conditional display", () => {
     await checkStatusVisibility(true);
   });
 
-  test("Status component not visible for Phase 2 when flag is enabled but phase manipulation is disabled", async () => {
-    // Set up: enableStatusDisplay flag is true but Phase 2 manipulation is disabled
-    Flags.isEnabled.mockReturnValue(true);
+  test("Status component not visible for Phase 2 when the phase manipulation is disabled", async () => {
     Configuration.manipulations.enableStatusPhaseTwo = false;
 
     const props = createTrialProps("playerGuess", false);
@@ -244,9 +216,7 @@ describe("Status component conditional display", () => {
     await checkStatusVisibility(false);
   });
 
-  test("Status component visible for Phase 3 when both flag and phase manipulation are enabled", async () => {
-    // Set up: enableStatusDisplay flag is true and Phase 3 manipulation is enabled
-    Flags.isEnabled.mockReturnValue(true);
+  test("Status component visible for Phase 3 when the phase manipulation is enabled", async () => {
     Configuration.manipulations.enableStatusPhaseThree = true;
 
     const props = createTrialProps("playerChoice2", false);
@@ -255,9 +225,7 @@ describe("Status component conditional display", () => {
     await checkStatusVisibility(true);
   });
 
-  test("Status component not visible for Phase 3 when flag is enabled but phase manipulation is disabled", async () => {
-    // Set up: enableStatusDisplay flag is true but Phase 3 manipulation is disabled
-    Flags.isEnabled.mockReturnValue(true);
+  test("Status component not visible for Phase 3 when the phase manipulation is disabled", async () => {
     Configuration.manipulations.enableStatusPhaseThree = false;
 
     const props = createTrialProps("playerChoice2", false);
@@ -267,8 +235,6 @@ describe("Status component conditional display", () => {
   });
 
   test("Status component not visible for Phase 1 when different phase manipulation is enabled", async () => {
-    // Set up: enableStatusDisplay flag is true, Phase 1 disabled, Phase 2 enabled
-    Flags.isEnabled.mockReturnValue(true);
     Configuration.manipulations.enableStatusPhaseOne = false;
     Configuration.manipulations.enableStatusPhaseTwo = true;
 
@@ -279,8 +245,6 @@ describe("Status component conditional display", () => {
   });
 
   test("Status component visible for multiple phases when all manipulations are enabled", async () => {
-    // Set up: enableStatusDisplay flag is true and all phase manipulations are enabled
-    Flags.isEnabled.mockReturnValue(true);
     Configuration.manipulations.enableStatusPhaseOne = true;
     Configuration.manipulations.enableStatusPhaseTwo = true;
     Configuration.manipulations.enableStatusPhaseThree = true;

@@ -1,0 +1,90 @@
+name: Release
+
+# Build the Electron apps and the Gorilla bundle, and publish them as a GitHub release, when a
+# version tag (e.g. `v1.7.14`) is pushed. The tag must match the version in `package.json`.
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.platform }})
+    strategy:
+      matrix:
+        include:
+          # macOS universal zip, plus the Gorilla bundle
+          - platform: macos
+            runner: macos-latest
+          # Windows x64 zip, built on Windows so the executable's icon and details can be set
+          - platform: windows
+            runner: windows-latest
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+      - name: Install pnpm
+        uses: pnpm/action-setup@v5
+      - name: Setup Node 22
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22.x"
+          cache: pnpm
+      - name: Check the tag matches the package version
+        shell: bash
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          if [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $VERSION"
+            exit 1
+          fi
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Lint, type check, and test
+        if: matrix.platform == 'macos'
+        run: |
+          pnpm lint:check
+          pnpm exec tsc
+          pnpm test
+      # Publishing is done by the `release` job, so stop electron-builder publishing itself
+      - name: Build the app
+        run: pnpm build:${{ matrix.platform }} --publish never
+      - name: Upload the app
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.platform }}
+          path: release/*.zip
+          if-no-files-found: error
+      - name: Upload the Gorilla bundle
+        if: matrix.platform == 'macos'
+        uses: actions/upload-artifact@v7
+        with:
+          name: gorilla
+          path: dist/index.js
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download the build artefacts
+        uses: actions/download-artifact@v8
+        with:
+          path: artefacts
+          merge-multiple: true
+      # On a re-run, the release already exists, so replace its files instead
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" artefacts/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" artefacts/* --title "$GITHUB_REF_NAME" --generate-notes
+          fi

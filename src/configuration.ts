@@ -1,97 +1,74 @@
 /**
- * @file Configuration file used by the crossplatform API to configure
- * the experiment. Contains standard information about experiment parameters and
- * error handling. Extended to contain custom parameters for avatars and
- * networking configuration.
+ * @file Experiment configuration passed to the `neurocog` `Experiment` class: manipulations,
+ * features, initial state, and the avatar, Cyberball and status display settings.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
-
-// Logging level
 import { LogLevel } from "consola";
 
-// Configuration and other required data
 export const Configuration = {
-  // General information
   name: "Intentions game",
+  // Also the name of the custom jsPsych plugin and the local storage key
   studyName: "intentions-game",
 
-  // Error screen configuration
+  // Contact details shown by `neurocog` on its error screen
   allowParticipantContact: true,
   contact: "henry.burgess@wustl.edu",
 
-  // Experimental manipulations that are configured in Gorilla
+  // Default manipulations. On Gorilla, `neurocog` replaces these with the manipulations of the
+  // same name. In Electron, they are replaced by the values in `config.json`.
   manipulations: {
-    partner: "test",
+    // "default" uses `data/default.csv`, "test" uses the shorter `data/test.csv`
+    partner: "default",
+    // Ask for an 8-digit participant ID at the start
     requireID: false,
-    useButtonInput: true,
+    // Navigate with the button box keys in `src/bindings.ts` and show the waiting screens
+    useButtonInput: false,
+    // Load WebR and the R packages from the build instead of the r-wasm CDN
     useOfflinePackages: true,
 
-    // Questionnaire features
+    // Social status questionnaire before the games
     enableSocialStatusQuestionnaire: false,
+    // Screentime, DASS-21, demographics and resources screens at the end
     enableEndingQuestionnaires: false,
+    // Adult rather than adolescent versions of the DASS-21 and demographics questionnaires
     useAdultQuestionnaires: false,
 
-    // Status enablement features
+    // Show the status display during each stage
     enableStatusPhaseOne: false,
     enableStatusPhaseTwo: false,
     enableStatusPhaseThree: false,
 
-    // Status behavior features
+    // Show the partner of each stage with high, rather than low, status
     isPartnerHighStatusPhaseOne: false,
     isPartnerHighStatusPhaseTwo: false,
     isPartnerHighStatusPhaseThree: false,
 
-    // Cyberball features
+    // Add the Cyberball game before the Intentions Game
     enableCyberball: false,
+    // Use the inclusion, rather than the exclusion, probabilities in `cyberball.probabilities`
     cyberballIsInclusive: true,
+    // Show Partner A with high, rather than low, status
     cyberballIsPartnerHighStatus: true,
   },
 
-  // Feature flags, configure these before building for deployment
+  // Features, set when building. In Electron, they are replaced by the values in `config.json`.
   features: {
-    // UI/UX Features
+    // Show feedback after each practice trial
     enableTutorialOverlay: true,
-    enableConfetti: true,
-    enableTextTransitions: true,
-    enableAvatarSelection: true,
-    enableProgressIndicators: true,
+    // Offer to download the data of an incomplete previous run, saved in local storage
     enablePreviousExperimentPrompt: false,
-    enableStatusDisplay: false,
-
-    // Questionnaire Features
-    enableInferenceQuestions: true,
-    enableClassificationQuestions: true,
-    enableAgencyQuestions: true,
-    enableQuestionnaireStatus: false,
-    enableQuestionnaireDASS: false,
-    enableQuestionnaireScreentime: false,
-    enableQuestionnaireDemographics: false,
-
-    // Experiment Features
-    enablePracticeTrials: true,
-    enableAttentionChecks: true,
-    enablePartnerMatching: true,
-
-    // Data Collection Features
-    enableLocalStorage: true,
-    enableSignalTimestamps: true,
-    enableDetailedLogging: process.env.NODE_ENV === "development",
-
-    // Performance Features
-    enableOfflinePackages: true,
+    // Ask to enter fullscreen at the start (off in `pnpm start`)
     enableFullscreen: process.env.NODE_ENV !== "development",
   },
 
-  // Collection of any stimuli used in the trials
+  // No images or other files are preloaded
   stimuli: {},
-
-  // Collection of any resources used in the trials
   resources: {},
 
-  // Seed for RNG
+  // Seed for the `neurocog` random number generator, `experiment.random()`
   seed: 0.4837,
 
-  // Initial experiment state
+  // Initial `neurocog` state, read and written with `experiment.getState()`
   state: {
     participantID: "default",
     participantAvatar: 0,
@@ -109,10 +86,10 @@ export const Configuration = {
     partnerThreeLowStatus: 0,
   },
 
-  // Set the logging level
   logging: process.env.NODE_ENV === "development" ? LogLevel.Verbose : LogLevel.Error,
 
-  // Avatar configuration details, including colours and names
+  // Avatars are generated by `boring-neutral-avatars` from each name, so a name always gives the
+  // same avatar
   avatars: {
     names: {
       participant: ["A", "B", "C", "D", "E", "F"],
@@ -143,42 +120,50 @@ export const Configuration = {
     variant: "beam",
   },
 
-  // Cyberball configuration, timings and behavioral parameters
+  // Cyberball game. Times are in ms, sizes and positions in px.
   cyberball: {
-    // Timings
+    // Delay before a partner throws the ball
     tossInterval: 2000,
+    // The game ends after this many throws
     totalTosses: 20,
 
-    // Visual parameters
     ballSize: 40,
     ballColor: "#FF6B6B",
     viewWidth: 800,
     viewHeight: 600,
 
-    // Avatar sizes
     participantAvatarSize: 100,
     partnerAvatarSize: 120,
 
-    // Positioning of avatar containers
+    // Centre of each player's avatar
     positions: {
       participant: { x: 400, y: 480 },
       partnerA: { x: 120, y: 140 },
       partnerB: { x: 680, y: 140 },
     },
 
-    // Positioning of ball targets
+    // Where the ball moves to when thrown to each player
     ballPositions: {
       participant: { x: 400, y: 480 },
       partnerA: { x: 120, y: 130 },
       partnerB: { x: 680, y: 130 },
     },
 
-    // Layout spacing
+    // Not read by the Cyberball screen
     partnerMargin: 20,
     participantBottomMargin: 80,
+
+    // Probability of a partner throwing the ball to the participant, rather than to the other partner
+    probabilities: {
+      inclusion: 0.5,
+      exclusion: {
+        partnerA: 0.0,
+        partnerB: 0.1,
+      },
+    },
   },
 
-  // Status display configuration
+  // Not read by the task. Statuses are generated by `generateStatuses` in `src/util.ts`.
   statusDisplay: {
     participantDefault: 50,
     participantRange: 10,

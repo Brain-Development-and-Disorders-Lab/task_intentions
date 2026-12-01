@@ -1,16 +1,13 @@
 /**
- * @file 'Character' component tests
+ * @file Tests for the `Character` component.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
 
-// Test utilities
 import { waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
 
-// React
 import React from "react";
 
-// Custom render function
 import { render } from "test/utils/functions";
 
 // Character component

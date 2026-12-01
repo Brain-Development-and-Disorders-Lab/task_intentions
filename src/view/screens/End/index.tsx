@@ -1,29 +1,18 @@
 /**
- * @file `End` screen for experiment completion.
- *
- * This screen marks the conclusion of the experiment, providing
- * participants with final information and instructions. Key features include:
- * - Experiment completion notification
- * - Final points summary display
- * - Completion code presentation
- * - Data submission confirmation
- *
+ * @file `End` screen, the last screen of the task. Shows a closing message, and is ended by the timeout set in
+ * `ScreenPropFactory`.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
-// React import
 import React, { FC, ReactElement } from "react";
-
-// Grommet UI components
 import { Box, Heading, Layer, Paragraph, WorldMap } from "grommet";
 
 /**
- * @summary Generate an 'End' screen that displays a completion message to the participant
- * @return {ReactElement} 'End' screen with completion message and redirect countdown
+ * Show the closing message
+ * @return {ReactElement}
  */
 const End: FC = (): ReactElement => {
   return (
     <>
-      {/* WorldMap background */}
       <WorldMap color="map" fill="horizontal" />
       <Layer plain full>
         <Box justify="center" align="center" gap="small" fill>

@@ -1,15 +1,12 @@
 /**
- * @file 'SelectAvatar' screen tests
+ * @file Tests for the `SelectAvatar` screen.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
-// React import
 import React from "react";
 
-// Test utilities
 import { waitFor, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 
-// Custom render function
 import { render } from "test/utils/functions";
 
 // Wrapper component
@@ -18,7 +15,6 @@ import Wrapper from "src/view/components/Wrapper";
 // Experiment class
 import Experiment from "neurocog";
 
-// Custom types
 import { RecursivePartial, Screens } from "types";
 
 // Setup the Experiment instances

@@ -1,142 +1,274 @@
 /**
- * @file Main experiment timeline configuration and execution.
+ * @file Entry point. Applies the Electron settings, sets up the experiment state and WebR, builds
+ * the jsPsych timeline, and starts the experiment.
  *
- * This file orchestrates the entire experiment flow, including:
- * - Experiment initialization and configuration
- * - Timeline construction with three distinct phases:
- *   1. Player choice phase (36 rounds)
- *   2. Partner choice phase with player predictions (54 rounds)
- *   3. Final player choice phase
- * - Practice trials and attention checks for each phase
- * - Partner matching sequences between phases
- * - Data collection and storage management
- * - React-to-HTML conversion for instruction screens
- *
- * The experiment uses jsPsych for trial management and the `neurocog`
- * cross-platform API for data handling. Each phase includes practice
- * trials, attention checks, and detailed instructions. The timeline
- * supports both standard and alternate input modes.
+ * Timeline: optional participant ID and fullscreen, WebR setup, optional controls instructions,
+ * overview, avatar selection, optional social status questionnaire, optional status display
+ * introduction, optional Cyberball, the three stages of the Intentions Game, optional ending
+ * questionnaires, and the end screen.
  *
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
-// React
 import React from "react";
-
-// Grommet UI components
 import { Box, Grommet, Heading, Paragraph } from "grommet";
 
-// Custom types
-import type { Row, Timeline } from "types";
+import type { Display, Options, Row, Timeline, TimelineNode } from "types";
 
-// Declare jsPsych
+// jsPsych is a global, loaded by `neurocog`
 declare const jsPsych: any;
 
-// Feature flags
-import { Flags } from "src/flags";
-
-// Configuration
 import { Configuration } from "src/configuration";
 
-// Import data spreadsheets
+// Trial spreadsheets, parsed into rows by `csv-loader`
 import Default from "data/default.csv";
 import Test from "data/test.csv";
 
-// Utility functions
 import { generateStatuses, initializeLocalStorage, react2html } from "src/util";
 import { shuffle } from "d3-array";
-
-// Custom input bindings
 import { BINDINGS } from "src/bindings";
-
-// Logging library
 import consola from "consola";
-
-// Generate unique identifiers
 import { v4 as uuidv4 } from "uuid";
-
-// Import cross-platform API
 import { Experiment } from "neurocog";
-
-// Import Compute class
 import Compute from "src/classes/Compute";
 
-// Import jsPsych plugins
+// jsPsych plugins used in the timeline
 import "jspsych/plugins/jspsych-fullscreen";
 import "jspsych/plugins/jspsych-instructions";
 import "jspsych/plugins/jspsych-survey-html-form";
 import "jspsych-attention-check";
 
-// Import the custom plugin before adding it to the timeline
+// Registers the custom plugin, which must happen before the timeline uses it
 import "src/plugin";
 
-// Create a new Experiment instance
+// Apply the settings from `config.json` when running in Electron
+if (window.electron) {
+  Object.assign(Configuration.manipulations, window.electron.config.manipulations);
+  Object.assign(Configuration.features, window.electron.config.features);
+}
+
+// Applies the Gorilla manipulations when running on Gorilla, and sets `window.Experiment`
 const experiment = new Experiment(Configuration);
 consola.info("Experiment start:", new Date().toISOString());
+consola.info("Features:", Configuration.features);
 
-// Log the feature flags
-Flags.logFeatureState();
+const { manipulations } = Configuration;
 
-/**
- * Handle the signal event, store in jsPsych data
- */
-const handleSignal = () => {
-  consola.debug("Received signal:", Date.now());
-
-  // Append the signal timestamp to the state
-  const collectedSignals = experiment.getState().get("signalTimestamps") as number[];
-  experiment.getState().set("signalTimestamps", [...collectedSignals, Date.now()]);
-};
-
-// Set up the signal listener
+// Record the time of every MRI signal for the whole run. The list is saved with the 'end' trial.
 document.addEventListener("keydown", event => {
   if (event.repeat) return;
   if (event.key === BINDINGS.SIGNAL) {
-    handleSignal();
+    consola.debug("Received signal:", Date.now());
+    const collectedSignals = experiment.getState().get("signalTimestamps") as number[];
+    experiment.getState().set("signalTimestamps", [...collectedSignals, Date.now()]);
   }
 });
 
-// Generate a unique identifier for this experiment run
+// Identifies this run in local storage and in the names of the files saved by Electron
 const experimentID = `${Configuration.studyName}-${uuidv4()}`;
 experiment.getState().set("experimentID", experimentID);
 initializeLocalStorage(experimentID);
+window.electron?.saveConfiguration(experimentID);
 
-// Generate status values for participant and partner during actual trials
-const {
-  participantDefaultStatus,
-  partnerCyberballLowStatus,
-  partnerCyberballHighStatus,
-  partnerOneLowStatus,
-  partnerOneHighStatus,
-  partnerTwoLowStatus,
-  partnerTwoHighStatus,
-  partnerThreeLowStatus,
-  partnerThreeHighStatus,
-} = generateStatuses();
+// Generate the status values for the participant and each partner
+for (const [key, value] of Object.entries(generateStatuses())) {
+  experiment.getState().set(key, value);
+}
 
-// Store status values in the experiment state
-experiment.getState().set("participantDefaultStatus", participantDefaultStatus);
-experiment.getState().set("partnerCyberballLowStatus", partnerCyberballLowStatus);
-experiment.getState().set("partnerCyberballHighStatus", partnerCyberballHighStatus);
-experiment.getState().set("partnerOneLowStatus", partnerOneLowStatus);
-experiment.getState().set("partnerOneHighStatus", partnerOneHighStatus);
-experiment.getState().set("partnerTwoLowStatus", partnerTwoLowStatus);
-experiment.getState().set("partnerTwoHighStatus", partnerTwoHighStatus);
-experiment.getState().set("partnerThreeLowStatus", partnerThreeLowStatus);
-experiment.getState().set("partnerThreeHighStatus", partnerThreeHighStatus);
-
-// Set up the Compute instance
+// WebR is started by the first loading screen, see `runComputeSetup`
 window.Compute = new Compute();
 
-// Timeline setup
-const timeline: Timeline = [];
-
-// Update the partner avatar strings (for unique partners)
+// Avatars are generated from their name, so add the time to give each run different partner avatars
 for (let i = 0; i < Configuration.avatars.names.partner.length; i++) {
   const partner = Configuration.avatars.names.partner[i];
   Configuration.avatars.names.partner[i] = `${partner} ${performance.now()}`;
 }
 
-if (Configuration.manipulations.requireID) {
+/**
+ * Render a page of instructions as HTML
+ * @param {string} heading section heading, shown below "Instructions"
+ * @param {React.ReactNode[]} paragraphs content, one paragraph each
+ * @return {string} HTML of the page
+ */
+const page = (heading: string, ...paragraphs: React.ReactNode[]): string =>
+  react2html(
+    <Grommet>
+      <Box style={{ maxWidth: "50%", margin: "auto" }}>
+        <Heading level={1} margin="small" fill>
+          Instructions
+        </Heading>
+        <Heading level={2} margin="small" fill>
+          {heading}
+        </Heading>
+        {paragraphs.map((paragraph, index) => (
+          <Paragraph key={index} margin="small" size="large" fill>
+            {paragraph}
+          </Paragraph>
+        ))}
+      </Box>
+    </Grommet>
+  );
+
+/**
+ * Create an instructions trial. With `useButtonInput`, the pages can also be changed with the
+ * `NEXT` and `PREVIOUS` keys.
+ * @param {string[]} pages HTML of each page
+ * @return {TimelineNode} the instructions trial
+ */
+const instructions = (pages: string[]): TimelineNode => ({
+  type: "instructions",
+  pages,
+  allow_keys: manipulations.useButtonInput,
+  key_forward: BINDINGS.NEXT,
+  key_backward: BINDINGS.PREVIOUS,
+  show_page_number: true,
+  show_clickable_nav: true,
+});
+
+/**
+ * Create an attention check, followed by the given instructions again if answered incorrectly
+ * @param {string} prompt the question
+ * @param {string[]} responses the possible answers
+ * @param {number} correct index of the correct answer in `responses`
+ * @param {{ correct: string, incorrect: string }} feedback feedback shown for each outcome
+ * @param {string[]} review HTML of the instructions pages to show after an incorrect answer
+ * @return {Timeline} the attention check and the conditional instructions
+ */
+const attentionCheck = (
+  prompt: string,
+  responses: string[],
+  correct: number,
+  feedback: { correct: string; incorrect: string },
+  review: string[]
+): Timeline => [
+  {
+    type: "attention-check",
+    style: "radio",
+    prompt,
+    responses,
+    correct,
+    feedback,
+    input_schema: {
+      select: manipulations.useButtonInput ? BINDINGS.SELECT : null,
+      next: manipulations.useButtonInput ? BINDINGS.NEXT : null,
+      previous: manipulations.useButtonInput ? BINDINGS.PREVIOUS : null,
+    },
+    confirm_continue: false,
+  },
+  {
+    timeline: [instructions(review)],
+    conditional_function: () => !jsPsych.data.get().last(1).values()[0].attentionCorrect,
+  },
+];
+
+/**
+ * Create a trial of the custom plugin
+ * @param {Display} display the screen to show
+ * @param {Record<string, unknown>} parameters other plugin parameters
+ * @return {TimelineNode} the trial
+ */
+const screen = (display: Display, parameters: Record<string, unknown> = {}): TimelineNode =>
+  ({ type: Configuration.studyName, display, ...parameters } as TimelineNode);
+
+/**
+ * Create a practice trial
+ * @param {Display} display the trial type
+ * @param {number[]} points points for the participant and partner in option one, then option two
+ * @param {Options} answer the partner's choice in 'playerGuessPractice' trials, otherwise ""
+ * @return {TimelineNode} the practice trial
+ */
+const practiceTrial = (display: Display, points: number[], answer: Options): TimelineNode => ({
+  type: Configuration.studyName,
+  optionOneParticipant: points[0],
+  optionOnePartner: points[1],
+  optionTwoParticipant: points[2],
+  optionTwoPartner: points[3],
+  typeOne: "",
+  typeTwo: "",
+  display,
+  answer,
+  isPractice: true,
+});
+
+/**
+ * Create the trials of one stage from the spreadsheet selected by `partner`, in random order and
+ * numbered from 1
+ * @param {Display} display the trial type
+ * @return {Timeline} the trials
+ */
+const stageTrials = (display: Display): Timeline => {
+  // In 'playerGuess' trials the partner chooses, so the spreadsheet's participant ("PPT") and
+  // partner columns are swapped
+  const isGuess = display === "playerGuess";
+  const trials = (manipulations.partner === "test" ? Test : Default)
+    .filter((row: Row) => row.display === display)
+    .map((row: Row) => ({
+      type: Configuration.studyName,
+      optionOneParticipant: isGuess ? row.Option1_Partner : row.Option1_PPT,
+      optionOnePartner: isGuess ? row.Option1_PPT : row.Option1_Partner,
+      optionTwoParticipant: isGuess ? row.Option2_Partner : row.Option2_PPT,
+      optionTwoPartner: isGuess ? row.Option2_PPT : row.Option2_Partner,
+      typeOne: row.Type1,
+      typeTwo: row.Type2,
+      display: row.display,
+      answer: row.ANSWER,
+    }));
+  return shuffle(trials).map((trial, index) => ({ ...trial, trial_number: index + 1 }));
+};
+
+/**
+ * Create the screens that wait for the facilitator, then the MRI signal, before a stage. Used only
+ * with `useButtonInput`.
+ * @return {Timeline} the waiting screens, or none
+ */
+const waitingScreens = (): Timeline =>
+  manipulations.useButtonInput ? [screen("waiting", { mode: "facilitator" }), screen("waiting", { mode: "mri" })] : [];
+
+/**
+ * Create the sequence matching the participant with a new partner
+ * @param {boolean} runComputeOperation whether to run the model that generates the partner's choices
+ * from the participant's stage one choices
+ * @return {Timeline} the instructions, loading and loaded screens
+ */
+const matching = (runComputeOperation?: boolean): Timeline => [
+  instructions([
+    react2html(
+      <Grommet>
+        <Box>
+          <Heading level={1} margin="small" fill>
+            Instructions
+          </Heading>
+          <Heading level={2} margin="small" fill>
+            Matching
+          </Heading>
+          <Paragraph margin="small" size="large" fill>
+            You will now be matched with a partner.
+          </Paragraph>
+          <Paragraph margin="small" size="large" fill>
+            Press &#39;Next &gt;&#39; to continue.
+          </Paragraph>
+        </Box>
+      </Grommet>
+    ),
+  ]),
+  screen("loading", { state: "matchingIntentions", runComputeOperation }),
+  screen("loaded", { state: "matchingIntentions" }),
+];
+
+/**
+ * Create the screen previewing the partner's status, if the status is shown in the next stage
+ * @param {string} nextPhase the next stage: "phaseOne", "phaseTwo" or "phaseThree"
+ * @param {boolean} isEnabled whether the status is shown in the next stage
+ * @param {boolean} isPreviewPartnerHighStatus whether the partner has high status
+ * @return {Timeline} the preview screen, or none
+ */
+const statusPreview = (nextPhase: string, isEnabled: boolean, isPreviewPartnerHighStatus: boolean): Timeline =>
+  isEnabled ? [screen("statusPreview", { nextPhase, isPreviewPartnerHighStatus })] : [];
+
+const PRESS_NEXT = "Press 'Next >' to continue.";
+
+const timeline: Timeline = [];
+
+if (manipulations.requireID) {
   timeline.push({
     type: "survey-html-form",
     preamble: `<p>Please enter the 8 digit participant LUID.</p>`,
@@ -144,8 +276,7 @@ if (Configuration.manipulations.requireID) {
   });
 }
 
-// Set the experiment to run in fullscreen mode
-if (Flags.isEnabled("enableFullscreen")) {
+if (Configuration.features.enableFullscreen) {
   timeline.push({
     type: "fullscreen",
     message: `<p>Click 'Continue' to enter fullscreen mode.</p>`,
@@ -153,20 +284,12 @@ if (Flags.isEnabled("enableFullscreen")) {
   });
 }
 
-// Global loading screen, setup WebR
-timeline.push({
-  type: Configuration.studyName,
-  display: "loading",
-  state: "default",
-  runComputeSetup: true,
-  runComputeOperation: false,
-});
+// Start WebR and install the R packages
+timeline.push(screen("loading", { state: "default", runComputeSetup: true, runComputeOperation: false }));
 
-// Add controls instructions first if using alternate input scheme
-if (Configuration.manipulations.useButtonInput) {
-  timeline.push({
-    type: "instructions",
-    pages: [
+if (manipulations.useButtonInput) {
+  timeline.push(
+    instructions([
       react2html(
         <Grommet>
           <Box style={{ maxWidth: "50%", margin: "auto" }}>
@@ -208,256 +331,82 @@ if (Configuration.manipulations.useButtonInput) {
           </Box>
         </Grommet>
       ),
-    ],
-    allow_keys: Configuration.manipulations.useButtonInput,
-    key_forward: BINDINGS.NEXT,
-    key_backward: BINDINGS.PREVIOUS,
-    show_page_number: true,
-    show_clickable_nav: true,
-  });
+    ])
+  );
 }
 
-// Add the first set of instructions
-if (Configuration.manipulations.enableCyberball) {
-  // Cyberball enabled, first Cyberball then Intentions Game
-  timeline.push({
-    type: "instructions",
-    pages: [
-      react2html(
-        <Grommet>
-          <Box style={{ maxWidth: "50%", margin: "auto" }}>
-            <Heading level={1} margin="small" fill>
-              Instructions
-            </Heading>
-            <Heading level={2} margin="small" fill>
-              Overview
-            </Heading>
-            <Paragraph margin="small" size="large" fill>
-              You will now play two social games with other players, followed by some questionnaires.
-            </Paragraph>
-            <Paragraph margin="small" size="large" fill>
-              Please press &#39;Next &gt;&#39; to view instructions for the first game.
-            </Paragraph>
-          </Box>
-        </Grommet>
+if (manipulations.enableCyberball) {
+  timeline.push(
+    instructions([
+      page(
+        "Overview",
+        "You will now play two social games with other players, followed by some questionnaires.",
+        "Please press 'Next >' to view instructions for the first game."
       ),
-    ],
-    allow_keys: Configuration.manipulations.useButtonInput,
-    key_forward: BINDINGS.NEXT,
-    key_backward: BINDINGS.PREVIOUS,
-    show_page_number: true,
-    show_clickable_nav: true,
-  });
-
-  // Show the Cyberball instructions
-  timeline.push({
-    type: "instructions",
-    pages: [
-      react2html(
-        <Grommet>
-          <Box style={{ maxWidth: "50%", margin: "auto" }}>
-            <Heading level={1} margin="small" fill>
-              Instructions
-            </Heading>
-            <Heading level={2} margin="small" fill>
-              Ball-Tossing Game
-            </Heading>
-            <Paragraph margin="small" size="large" fill>
-              You will now play a short ball-tossing game with two partners. When you have the ball, you can choose to{" "}
-              <b>throw it to one of your partners</b>.
-            </Paragraph>
-            <Paragraph margin="small" size="large" fill>
-              Click on the partner you want to throw the ball to. If you throw it to your partner, they can either{" "}
-              <b>throw it back to you</b> or <b>throw it to the other partner</b>.
-            </Paragraph>
-            <Paragraph margin="small" size="large" fill>
-              Press &#39;Next &gt;&#39; to continue.
-            </Paragraph>
-          </Box>
-        </Grommet>
+    ]),
+    instructions([
+      page(
+        "Ball-Tossing Game",
+        <>
+          You will now play a short ball-tossing game with two partners. When you have the ball, you can choose to{" "}
+          <b>throw it to one of your partners</b>.
+        </>,
+        <>
+          Click on the partner you want to throw the ball to. If you throw it to your partner, they can either{" "}
+          <b>throw it back to you</b> or <b>throw it to the other partner</b>.
+        </>,
+        "Press 'Next >' to continue."
       ),
-      react2html(
-        <Grommet>
-          <Box style={{ maxWidth: "50%", margin: "auto" }}>
-            <Heading level={1} margin="small" fill>
-              Instructions
-            </Heading>
-            <Heading level={2} margin="small" fill>
-              Ball-Tossing Game
-            </Heading>
-            <Paragraph margin="small" size="large" fill>
-              After a duration, this game will end and you will continue with the next stage of the task.
-            </Paragraph>
-            <Paragraph margin="small" size="large" fill>
-              In the game, you will be able to see one of your partner&#39;s social standing in relation to your own.
-            </Paragraph>
-            <Paragraph margin="small" size="large" fill>
-              Press &#39;Next &gt;&#39; to choose an avatar and play the first social game.
-            </Paragraph>
-          </Box>
-        </Grommet>
+      page(
+        "Ball-Tossing Game",
+        "After a duration, this game will end and you will continue with the next stage of the task.",
+        "In the game, you will be able to see one of your partner's social standing in relation to your own.",
+        "Press 'Next >' to choose an avatar and play the first social game."
       ),
-    ],
-    allow_keys: Configuration.manipulations.useButtonInput,
-    key_forward: BINDINGS.NEXT,
-    key_backward: BINDINGS.PREVIOUS,
-    show_page_number: true,
-    show_clickable_nav: true,
-  });
+    ])
+  );
 } else {
-  // Cyberball not enabled, only the Intentions Game
-  timeline.push({
-    type: "instructions",
-    pages: [
-      react2html(
-        <Grommet>
-          <Box style={{ maxWidth: "50%", margin: "auto" }}>
-            <Heading level={1} margin="small" fill>
-              Instructions
-            </Heading>
-            <Heading level={2} margin="small" fill>
-              Overview
-            </Heading>
-            <Paragraph margin="small" size="large" fill>
-              You will now play one social game with other players, followed by some questionnaires.
-            </Paragraph>
-            <Paragraph margin="small" size="large" fill>
-              Please press &#39;Next &gt;&#39; to choose an avatar and start the social game.
-            </Paragraph>
-          </Box>
-        </Grommet>
+  timeline.push(
+    instructions([
+      page(
+        "Overview",
+        "You will now play one social game with other players, followed by some questionnaires.",
+        "Please press 'Next >' to choose an avatar and start the social game."
       ),
-    ],
-    allow_keys: Configuration.manipulations.useButtonInput,
-    key_forward: BINDINGS.NEXT,
-    key_backward: BINDINGS.PREVIOUS,
-    show_page_number: true,
-    show_clickable_nav: true,
-  });
+    ])
+  );
 }
 
-// Insert the instructions to select an avatar for use throughout the games
-timeline.push({
-  type: Configuration.studyName,
-  display: "selection",
-});
+timeline.push(screen("selection"));
 
-// If the status display is enabled, check if the flags need to be updated to match the manipulations
+if (manipulations.enableSocialStatusQuestionnaire) {
+  timeline.push(
+    instructions([
+      page("Social Life", "We are now going to ask you some questions about your social life.", PRESS_NEXT),
+    ]),
+    screen("status"),
+    instructions([
+      page(
+        "Social Life",
+        "Thank you. Given your answers we are now going to calculate your social standing in comparison to all other players.",
+        PRESS_NEXT
+      ),
+    ]),
+    // Show the participant's generated status
+    screen("loading", { state: "social", runComputeOperation: false }),
+    screen("loaded", { state: "social" })
+  );
+}
+
+// Introduce the status display with an example practice trial, if the status is shown anywhere
 if (
-  Configuration.manipulations.enableStatusPhaseOne ||
-  Configuration.manipulations.enableStatusPhaseTwo ||
-  Configuration.manipulations.enableStatusPhaseThree ||
-  Configuration.manipulations.enableCyberball
+  manipulations.enableStatusPhaseOne ||
+  manipulations.enableStatusPhaseTwo ||
+  manipulations.enableStatusPhaseThree ||
+  manipulations.enableCyberball
 ) {
-  // Enable the status display and the questionnaire globally
-  Flags.setValue("enableStatusDisplay", true);
-  Flags.setValue("enableQuestionnaireStatus", true);
-} else {
-  // Ensure all status display and questionnaires are disabled
-  Flags.setValue("enableStatusDisplay", false);
-  Flags.setValue("enableQuestionnaireStatus", false);
-}
-
-// Ensure flags are set for the other questionnaires
-Flags.setValue("enableQuestionnaireStatus", Configuration.manipulations.enableSocialStatusQuestionnaire);
-Flags.setValue("enableQuestionnaireScreentime", Configuration.manipulations.enableEndingQuestionnaires);
-Flags.setValue("enableQuestionnaireDASS", Configuration.manipulations.enableEndingQuestionnaires);
-Flags.setValue("enableQuestionnaireDemographics", Configuration.manipulations.enableEndingQuestionnaires);
-
-// Insert the status questionnaire if enabled
-if (Flags.isEnabled("enableQuestionnaireStatus")) {
   timeline.push({
-    type: "instructions",
-    pages: [
-      react2html(
-        <Grommet>
-          <Box style={{ maxWidth: "50%", margin: "auto" }}>
-            <Heading level={1} margin="small" fill>
-              Instructions
-            </Heading>
-            <Heading level={2} margin="small" fill>
-              Social Life
-            </Heading>
-            <Paragraph margin="small" size="large" fill>
-              We are now going to ask you some questions about your social life.
-            </Paragraph>
-            <Paragraph margin="small" size="large" fill>
-              Press &#39;Next &gt;&#39; to continue.
-            </Paragraph>
-          </Box>
-        </Grommet>
-      ),
-    ],
-    allow_keys: Configuration.manipulations.useButtonInput,
-    key_forward: BINDINGS.NEXT,
-    key_backward: BINDINGS.PREVIOUS,
-    show_page_number: true,
-    show_clickable_nav: true,
-  });
-
-  timeline.push({
-    type: Configuration.studyName,
-    display: "status",
-  });
-
-  timeline.push({
-    type: "instructions",
-    pages: [
-      react2html(
-        <Grommet>
-          <Box style={{ maxWidth: "50%", margin: "auto" }}>
-            <Heading level={1} margin="small" fill>
-              Instructions
-            </Heading>
-            <Heading level={2} margin="small" fill>
-              Social Life
-            </Heading>
-            <Paragraph margin="small" size="large" fill>
-              Thank you. Given your answers we are now going to calculate your social standing in comparison to all
-              other players.
-            </Paragraph>
-            <Paragraph margin="small" size="large" fill>
-              Press &#39;Next &gt;&#39; to continue.
-            </Paragraph>
-          </Box>
-        </Grommet>
-      ),
-    ],
-    allow_keys: Configuration.manipulations.useButtonInput,
-    key_forward: BINDINGS.NEXT,
-    key_backward: BINDINGS.PREVIOUS,
-    show_page_number: true,
-    show_clickable_nav: true,
-  });
-
-  // Show a matching sequence for the social partner
-  timeline.push({
-    type: Configuration.studyName,
-    display: "loading",
-    state: "social",
-    runComputeOperation: false,
-  });
-
-  timeline.push({
-    type: Configuration.studyName,
-    display: "loaded",
-    state: "social",
-  });
-}
-
-// Introduce the status display if enabled
-if (Flags.isEnabled("enableStatusDisplay")) {
-  timeline.push({
-    type: Configuration.studyName,
-    optionOneParticipant: 5,
-    optionOnePartner: 9,
-    optionTwoParticipant: 9,
-    optionTwoPartner: 9,
-    typeOne: "",
-    typeTwo: "",
-    display: "playerChoicePractice",
-    answer: "Option 1",
-    isPractice: true,
+    ...practiceTrial("playerChoicePractice", [5, 9, 9, 9], "Option 1"),
     spotlight: {
       enabled: true,
       target: "status",
@@ -467,1058 +416,236 @@ if (Flags.isEnabled("enableStatusDisplay")) {
   });
 }
 
-// Add Cyberball screen if enabled
-if (Configuration.manipulations.enableCyberball) {
-  timeline.push({
-    type: Configuration.studyName,
-    display: "loading",
-    state: "matchingCyberball",
-  });
-
-  timeline.push({
-    type: Configuration.studyName,
-    display: "loaded",
-    state: "matchingCyberball",
-  });
-
-  timeline.push({
-    type: Configuration.studyName,
-    display: "cyberball",
-    isInclusive: Configuration.manipulations.cyberballIsInclusive,
-    isCyberballPartnerHighStatus: Configuration.manipulations.cyberballIsPartnerHighStatus,
-    probabilities: {
-      inclusion: 0.5,
-      exclusion: {
-        partnerA: 0.0,
-        partnerB: 0.1,
-      },
-    },
-  });
-  timeline.push({
-    type: "instructions",
-    pages: [
-      react2html(
-        <Grommet>
-          <Box style={{ maxWidth: "50%", margin: "auto" }}>
-            <Heading level={1} margin="small" fill>
-              Instructions
-            </Heading>
-            <Heading level={2} margin="small" fill>
-              Ball-Tossing Game
-            </Heading>
-            <Paragraph margin="small" size="large" fill>
-              That concludes the ball-tossing game! You will now continue with the next social game.
-            </Paragraph>
-            <Paragraph margin="small" size="large" fill>
-              Press &#39;Next &gt;&#39; to continue.
-            </Paragraph>
-          </Box>
-        </Grommet>
+if (manipulations.enableCyberball) {
+  timeline.push(
+    screen("loading", { state: "matchingCyberball" }),
+    screen("loaded", { state: "matchingCyberball" }),
+    screen("cyberball", {
+      isInclusive: manipulations.cyberballIsInclusive,
+      isCyberballPartnerHighStatus: manipulations.cyberballIsPartnerHighStatus,
+      probabilities: Configuration.cyberball.probabilities,
+    }),
+    instructions([
+      page(
+        "Ball-Tossing Game",
+        "That concludes the ball-tossing game! You will now continue with the next social game.",
+        PRESS_NEXT
       ),
-    ],
-    allow_keys: Configuration.manipulations.useButtonInput,
-    key_forward: BINDINGS.NEXT,
-    key_backward: BINDINGS.PREVIOUS,
-    show_page_number: true,
-    show_clickable_nav: true,
-  });
+    ])
+  );
 }
 
 const intentionsInstructions = [
-  // Overall instructions
-  react2html(
-    <Grommet>
-      <Box style={{ maxWidth: "50%", margin: "auto" }}>
-        <Heading level={1} margin="small" fill>
-          Instructions
-        </Heading>
-        <Heading level={2} margin="small" fill>
-          Overview
-        </Heading>
-        <Paragraph margin="small" size="large" fill>
-          During this task you and a partner will be choosing how to divide a sum of points between each other. Your ID
-          will not be revealed to your partner, and you won&#39;t be able to see the ID of your partner.
-        </Paragraph>
-        <Paragraph margin="small" size="large" fill>
-          This game consists of three stages. You are matched with a <b>different</b> partner before each stage.
-        </Paragraph>
-        <Paragraph margin="small" size="large" fill>
-          You will be paid a bonus at the end of the game which depends upon the number of points you each managed to
-          accumulate while playing. If you earn over 1000 points in total across all three stages, you will
-          automatically be placed into a lottery for your chance to win an extra £10.
-        </Paragraph>
-      </Box>
-    </Grommet>
+  page(
+    "Overview",
+    "During this task you and a partner will be choosing how to divide a sum of points between each other. Your ID will not be revealed to your partner, and you won't be able to see the ID of your partner.",
+    <>
+      This game consists of three stages. You are matched with a <b>different</b> partner before each stage.
+    </>,
+    "You will be paid a bonus at the end of the game which depends upon the number of points you each managed to accumulate while playing. If you earn over 1000 points in total across all three stages, you will automatically be placed into a lottery for your chance to win an extra £10."
   ),
-  // Part one instructions
-  react2html(
-    <Grommet>
-      <Box style={{ maxWidth: "50%", margin: "auto" }}>
-        <Heading level={1} margin="small" fill>
-          Instructions
-        </Heading>
-        <Heading level={2} margin="small" fill>
-          Overview
-        </Heading>
-        <Paragraph margin="small" size="large" fill>
-          In stage one of this game, <b>you</b> will be choosing how the points are split between you and your partner.
-        </Paragraph>
-        <Paragraph margin="small" size="large" fill>
-          In stage two, you will play with a <b>new partner</b> for 54 rounds. In this stage your <b>partner</b> will
-          choose how to split the points. You need to guess how your partner plans to divide the points each round. You
-          will earn bonus points for each correct prediction.
-        </Paragraph>
-        <Paragraph margin="small" size="large" fill>
-          In stage three, you will play with <b>yet another new partner</b> where <b>you</b> will again be choosing how
-          to split the points.
-        </Paragraph>
-      </Box>
-    </Grommet>
+  page(
+    "Overview",
+    <>
+      In stage one of this game, <b>you</b> will be choosing how the points are split between you and your partner.
+    </>,
+    <>
+      In stage two, you will play with a <b>new partner</b> for 54 rounds. In this stage your <b>partner</b> will choose
+      how to split the points. You need to guess how your partner plans to divide the points each round. You will earn
+      bonus points for each correct prediction.
+    </>,
+    <>
+      In stage three, you will play with <b>yet another new partner</b> where <b>you</b> will again be choosing how to
+      split the points.
+    </>
   ),
-  // Part one instructions
-  react2html(
-    <Grommet>
-      <Box style={{ maxWidth: "50%", margin: "auto" }}>
-        <Heading level={1} margin="small" fill>
-          Instructions
-        </Heading>
-        <Heading level={2} margin="small" fill>
-          Overview
-        </Heading>
-        <Paragraph margin="small" size="large" fill>
-          At the end of all the stages you will be shown a summary of how many points you and your partner accumulated
-          during that phase.
-        </Paragraph>
-        {Configuration.manipulations.enableEndingQuestionnaires && (
-          <Paragraph margin="small" size="large" fill>
-            There will be some extra questionnaires after completing all the stages.
-          </Paragraph>
-        )}
-        <Paragraph margin="small" size="large" fill>
-          Press &#39;Next &gt;&#39; to continue to the instructions for the first stage.
-        </Paragraph>
-      </Box>
-    </Grommet>
+  page(
+    "Overview",
+    "At the end of all the stages you will be shown a summary of how many points you and your partner accumulated during that phase.",
+    ...(manipulations.enableEndingQuestionnaires
+      ? ["There will be some extra questionnaires after completing all the stages."]
+      : []),
+    "Press 'Next >' to continue to the instructions for the first stage."
   ),
 ];
 
 const phaseOneInstructions = [
-  react2html(
-    <Grommet>
-      <Box style={{ maxWidth: "50%", margin: "auto" }}>
-        <Heading level={1} margin="small" fill>
-          Instructions
-        </Heading>
-        <Heading level={2} margin="small" fill>
-          Stage One
-        </Heading>
-        <Paragraph margin="small" size="large" fill>
-          In this stage, <b>you</b> are tasked with distributing points between yourself and your partner. You may
-          choose to distribute the points however you like. This stage will consist of 36 rounds.
-        </Paragraph>
-        <Paragraph margin="small" size="large" fill>
-          Remember, the number of points each player holds at the end of the game will determine if they are entered
-          into the bonus lottery.
-        </Paragraph>
-      </Box>
-    </Grommet>
+  page(
+    "Stage One",
+    <>
+      In this stage, <b>you</b> are tasked with distributing points between yourself and your partner. You may choose to
+      distribute the points however you like. This stage will consist of 36 rounds.
+    </>,
+    "Remember, the number of points each player holds at the end of the game will determine if they are entered into the bonus lottery."
   ),
 ];
 
-const phaseOnePracticeInstructions = [
-  react2html(
-    <Grommet>
-      <Box style={{ maxWidth: "50%", margin: "auto" }}>
-        <Heading level={1} margin="small" fill>
-          Instructions
-        </Heading>
-        <Heading level={2} margin="small" fill>
-          Stage One
-        </Heading>
-        <Paragraph margin="small" size="large" fill>
-          Let&#39;s get used to how the game looks with some practice trials.
-        </Paragraph>
-        <Paragraph margin="small" size="large" fill>
-          In these practice trials, the points will not count toward your total and your partner is not real. You will
-          play <b>3</b> practice trials.
-        </Paragraph>
-        <Paragraph margin="small" size="large" fill>
-          Press &#39;Next &gt;&#39; to continue.
-        </Paragraph>
-      </Box>
-    </Grommet>
+const phaseTwoInstructions = [
+  page(
+    "Stage Two",
+    <>
+      In this stage, <b>you will play with a new partner</b>. This time your partner will be the one choosing how the
+      points are split between you both.
+    </>,
+    "Remember, your partner will be different to the one you played with earlier. Your partner will not know how many points you have accumulated over the course of the game so far.",
+    <b>
+      Your task will be to try to guess how your partner plans to divide the points between the two of you each round.
+    </b>
+  ),
+  page(
+    "Stage Two",
+    <>
+      <b>
+        The number of times you correctly guess your partner&#39;s choices will be multiplied by 10 and added to your
+        total points
+      </b>
+      . This will contribute to your chance to win a bonus at the end of the game.
+    </>,
+    "Let's get used to how stage two looks with some practice trials.",
+    "In these practice trials, the points will not count toward your total and the decisions made by your partner are not real.",
+    "Click 'Next >' to begin!"
   ),
 ];
 
-// Pre-'playerChoice' instructions
-timeline.push({
-  type: "instructions",
-  pages: [...intentionsInstructions, ...phaseOneInstructions, ...phaseOnePracticeInstructions],
-  allow_keys: Configuration.manipulations.useButtonInput,
-  key_forward: BINDINGS.NEXT,
-  key_backward: BINDINGS.PREVIOUS,
-  show_page_number: true,
-  show_clickable_nav: true,
-});
+const phaseThreeInstructions = [
+  page(
+    "Stage Three",
+    <>
+      In the final stage of this game, <b>you</b> will again be choosing how the points are split between yourself and
+      your partner. As before, you may choose to distribute the points however you like.
+    </>,
+    "Remember, your partner will be different to the ones you have previously played. You will not know how many points they have accumulated over the course of the game so far.",
+    "Click 'Next >' to be matched with your partner and start stage three. There will be no practice trials beforehand. You will answer a few questions before commencing the stage to ensure you understand the instructions."
+  ),
+];
 
-// 3x practice trials for 'playerChoice'
-timeline.push({
-  type: Configuration.studyName,
-  optionOneParticipant: 10,
-  optionOnePartner: 8,
-  optionTwoParticipant: 8,
-  optionTwoPartner: 8,
-  typeOne: "",
-  typeTwo: "",
-  display: "playerChoicePractice",
-  answer: "",
-  isPractice: true,
-});
-
-timeline.push({
-  type: Configuration.studyName,
-  optionOneParticipant: 7,
-  optionOnePartner: 2,
-  optionTwoParticipant: 8,
-  optionTwoPartner: 6,
-  typeOne: "",
-  typeTwo: "",
-  display: "playerChoicePractice",
-  answer: "",
-  isPractice: true,
-});
-
-timeline.push({
-  type: Configuration.studyName,
-  optionOneParticipant: 7,
-  optionOnePartner: 7,
-  optionTwoParticipant: 10,
-  optionTwoPartner: 7,
-  typeOne: "",
-  typeTwo: "",
-  display: "playerChoicePractice",
-  answer: "",
-  isPractice: true,
-});
-
-// Post-'playerChoice' instructions
-timeline.push({
-  type: "instructions",
-  pages: [
-    react2html(
-      <Grommet>
-        <Box style={{ maxWidth: "50%", margin: "auto" }}>
-          <Heading level={1} margin="small" fill>
-            Instructions
-          </Heading>
-          <Heading level={2} margin="small" fill>
-            Stage One
-          </Heading>
-          <Paragraph margin="small" size="large" fill>
-            The practice trials are now over. Let&#39;s start the first stage of the game. You will answer a few
-            questions before commencing the stage to ensure you understand the instructions.
-          </Paragraph>
-          <Paragraph margin="small" size="large" fill>
-            Press &#39;Next &gt;&#39; to begin!
-          </Paragraph>
-        </Box>
-      </Grommet>
+// Stage one: the participant chooses how to split the points
+timeline.push(
+  instructions([
+    ...intentionsInstructions,
+    ...phaseOneInstructions,
+    page(
+      "Stage One",
+      "Let's get used to how the game looks with some practice trials.",
+      <>
+        In these practice trials, the points will not count toward your total and your partner is not real. You will
+        play <b>3</b> practice trials.
+      </>,
+      PRESS_NEXT
     ),
-  ],
-  allow_keys: Configuration.manipulations.useButtonInput,
-  key_forward: BINDINGS.NEXT,
-  key_backward: BINDINGS.PREVIOUS,
-  show_page_number: true,
-  show_clickable_nav: true,
-});
-
-// Attention check question
-timeline.push({
-  type: "attention-check",
-  style: "radio",
-  prompt: "In this stage of the game, who will be choosing the " + "number of points that you and your partner get?",
-  responses: ["My partner", "Me", "By lottery"],
-  correct: 1,
-  feedback: {
-    correct: "Correct! You will be choosing the points you and your partner get.",
-    incorrect: "Incorrect. You will be choosing the points. Please review the following instructions.",
-  },
-  input_schema: {
-    select: Configuration.manipulations.useButtonInput ? BINDINGS.SELECT : null,
-    next: Configuration.manipulations.useButtonInput ? BINDINGS.NEXT : null,
-    previous: Configuration.manipulations.useButtonInput ? BINDINGS.PREVIOUS : null,
-  },
-  confirm_continue: false,
-});
-
-timeline.push({
-  timeline: [
+  ]),
+  practiceTrial("playerChoicePractice", [10, 8, 8, 8], ""),
+  practiceTrial("playerChoicePractice", [7, 2, 8, 6], ""),
+  practiceTrial("playerChoicePractice", [7, 7, 10, 7], ""),
+  instructions([
+    page(
+      "Stage One",
+      "The practice trials are now over. Let's start the first stage of the game. You will answer a few questions before commencing the stage to ensure you understand the instructions.",
+      "Press 'Next >' to begin!"
+    ),
+  ]),
+  ...attentionCheck(
+    "In this stage of the game, who will be choosing the number of points that you and your partner get?",
+    ["My partner", "Me", "By lottery"],
+    1,
     {
-      type: "instructions",
-      pages: [...intentionsInstructions, ...phaseOneInstructions],
-      allow_keys: Configuration.manipulations.useButtonInput,
-      key_forward: BINDINGS.NEXT,
-      key_backward: BINDINGS.PREVIOUS,
-      show_page_number: true,
-      show_clickable_nav: true,
+      correct: "Correct! You will be choosing the points you and your partner get.",
+      incorrect: "Incorrect. You will be choosing the points. Please review the following instructions.",
     },
-  ],
-  conditional_function: () => {
-    // Check if the response from the previous trial was correct
-    const data = jsPsych.data.get().last(1).values()[0];
-    return !data.attentionCorrect;
-  },
-});
-
-timeline.push({
-  type: "attention-check",
-  style: "radio",
-  prompt:
+    [...intentionsInstructions, ...phaseOneInstructions]
+  ),
+  ...attentionCheck(
     "How many points do you need to earn across all three phases of the game to be entered into the bonus lottery?",
-  responses: ["1000", "500", "By lottery"],
-  correct: 0,
-  feedback: {
-    correct:
-      "Correct! You need to earn 1000 points across all three phases of the game to be entered into the bonus lottery.",
-    incorrect:
-      "Incorrect. You need to earn 1000 points across all three phases of the game to be entered into the bonus lottery. Please review the following instructions.",
-  },
-  input_schema: {
-    select: Configuration.manipulations.useButtonInput ? BINDINGS.SELECT : null,
-    next: Configuration.manipulations.useButtonInput ? BINDINGS.NEXT : null,
-    previous: Configuration.manipulations.useButtonInput ? BINDINGS.PREVIOUS : null,
-  },
-  confirm_continue: false,
-});
-
-timeline.push({
-  timeline: [
+    ["1000", "500", "By lottery"],
+    0,
     {
-      type: "instructions",
-      pages: [...intentionsInstructions, ...phaseOneInstructions],
-      allow_keys: Configuration.manipulations.useButtonInput,
-      key_forward: BINDINGS.NEXT,
-      key_backward: BINDINGS.PREVIOUS,
-      show_page_number: true,
-      show_clickable_nav: true,
+      correct:
+        "Correct! You need to earn 1000 points across all three phases of the game to be entered into the bonus lottery.",
+      incorrect:
+        "Incorrect. You need to earn 1000 points across all three phases of the game to be entered into the bonus lottery. Please review the following instructions.",
     },
-  ],
-  conditional_function: () => {
-    // Check if the response from the previous trial was correct
-    const data = jsPsych.data.get().last(1).values()[0];
-    return !data.attentionCorrect;
-  },
-});
+    [...intentionsInstructions, ...phaseOneInstructions]
+  ),
+  ...matching(false),
+  ...statusPreview("phaseOne", manipulations.enableStatusPhaseOne, manipulations.isPartnerHighStatusPhaseOne),
+  ...waitingScreens(),
+  ...stageTrials("playerChoice")
+);
 
-// Insert instructions to let the participant know they will
-// be matched with a partner
-timeline.push({
-  type: "instructions",
-  pages: [
-    react2html(
-      <Grommet>
-        <Box>
-          <Heading level={1} margin="small" fill>
-            Instructions
-          </Heading>
-          <Heading level={2} margin="small" fill>
-            Matching
-          </Heading>
-          <Paragraph margin="small" size="large" fill>
-            You will now be matched with a partner.
-          </Paragraph>
-          <Paragraph margin="small" size="large" fill>
-            Press &#39;Next &gt;&#39; to continue.
-          </Paragraph>
-        </Box>
-      </Grommet>
+// Stage two: the participant guesses how the partner splits the points
+timeline.push(
+  instructions(phaseTwoInstructions),
+  practiceTrial("playerGuessPractice", [5, 9, 9, 9], "Option 1"),
+  practiceTrial("playerGuessPractice", [6, 6, 10, 6], "Option 1"),
+  practiceTrial("playerGuessPractice", [8, 8, 10, 8], "Option 1"),
+  instructions([
+    page(
+      "Stage Two",
+      "The practice trials are now over. Let's start the second stage of the game. You will answer a few questions before commencing the stage to ensure you understand the instructions.",
+      "Press 'Next >' to begin!"
     ),
-  ],
-  allow_keys: Configuration.manipulations.useButtonInput,
-  key_forward: BINDINGS.NEXT,
-  key_backward: BINDINGS.PREVIOUS,
-  show_page_number: true,
-  show_clickable_nav: true,
-});
+  ]),
+  ...attentionCheck(
+    "In Stage Two, who will be choosing the points you and your partner get?",
+    ["Me", "By lottery", "My partner"],
+    2,
+    {
+      correct: "Correct! Your partner will be choosing the points you and your partner get.",
+      incorrect: "Incorrect. Your partner will be choosing the points. Please review the following instructions.",
+    },
+    phaseTwoInstructions
+  ),
+  ...attentionCheck(
+    "What multiplier will be added to your total correct predictions about your partner?",
+    [
+      "My total correct answers will be multiplied by 5 and added to my points.",
+      "My total correct answers will be multiplied by 10 and added to my points.",
+    ],
+    1,
+    {
+      correct: "Correct! Your total correct answers will be multiplied by 10 and added to your points.",
+      incorrect:
+        "Incorrect. Your total correct answers will be multiplied by 10 and added to your points. Please review the following instructions.",
+    },
+    phaseTwoInstructions
+  ),
+  // Generate the partner's behavior from the participant's stage one choices
+  ...matching(true),
+  ...statusPreview("phaseTwo", manipulations.enableStatusPhaseTwo, manipulations.isPartnerHighStatusPhaseTwo),
+  ...waitingScreens(),
+  ...stageTrials("playerGuess"),
+  screen("inference"),
+  screen("classification")
+);
 
-// Insert the matching sequence into the timeline
-timeline.push({
-  type: Configuration.studyName,
-  display: "loading",
-  state: "matchingIntentions",
-  runComputeOperation: false,
-});
+// Stage three: the participant chooses how to split the points with a new partner
+timeline.push(
+  instructions(phaseThreeInstructions),
+  ...attentionCheck(
+    "Who is going to be your interaction partner in Stage Three?",
+    ["A new anonymous partner.", "My partner from Stage Two."],
+    0,
+    {
+      correct: "Correct! You will be interacting with a new anonymous partner in Stage Three.",
+      incorrect:
+        "Incorrect. You will be interacting with a new anonymous partner in Stage Three. Please review the following instructions.",
+    },
+    phaseThreeInstructions
+  ),
+  ...matching(false),
+  ...statusPreview("phaseThree", manipulations.enableStatusPhaseThree, manipulations.isPartnerHighStatusPhaseThree),
+  ...waitingScreens(),
+  ...stageTrials("playerChoice2"),
+  screen("summary"),
+  screen("agency")
+);
 
-timeline.push({
-  type: Configuration.studyName,
-  display: "loaded",
-  state: "matchingIntentions",
-});
-
-// Insert `statusPreview` screen if the participant will be shown their status
-if (Configuration.manipulations.enableStatusPhaseOne) {
-  timeline.push({
-    type: Configuration.studyName,
-    display: "statusPreview",
-    nextPhase: "phaseOne",
-    isPreviewPartnerHighStatus: Configuration.manipulations.isPartnerHighStatusPhaseOne,
-  });
+if (manipulations.enableEndingQuestionnaires) {
+  timeline.push(screen("screentime"), screen("dass"), screen("demographics"), screen("resources"));
 }
 
-// Set and store the data collection
-let dataCollection: Row[];
+timeline.push(screen("end"));
 
-// Detect if we are running locally (use test data)
-// or online (use the configured individual data)
-if (process.env.NODE_ENV === "development" || Configuration.manipulations.partner === "test") {
-  dataCollection = Test;
-  consola.info(`Loading test stage one partner`);
-} else {
-  consola.info(`Loading default stage one partner`);
-  dataCollection = Default;
-}
-
-// Setup data storage for trial shuffling
-const randomisedTrials: Record<string, Timeline> = {
-  // 'playerChoice' trials
-  phaseOne: [],
-  // 'playerGuess' trials, will be ignored if request successful
-  phaseTwo: [],
-  // 'playerChoice2' trials
-  phaseThree: [],
-};
-
-// Read each row from the data collection and insert the correct
-// trial into the timeline
-for (let i = 0; i < dataCollection.length; i++) {
-  // Get the row from the data
-  const row = dataCollection[i];
-
-  // Check the trial type
-  switch (row.display) {
-    case "mid": {
-      // Shuffle, number, and add stage one trials
-      const stageOneTrials = shuffle(randomisedTrials.phaseOne);
-      let stageOneCounter = 1;
-      for (const trial of stageOneTrials) {
-        trial.trial_number = stageOneCounter;
-        stageOneCounter++;
-      }
-
-      // Insert Waiting screens before Phase 01
-      if (Configuration.manipulations.useButtonInput) {
-        // Facilitator waiting
-        timeline.push({
-          type: Configuration.studyName,
-          display: "waiting",
-          mode: "facilitator",
-        });
-        // MRI waiting
-        timeline.push({
-          type: Configuration.studyName,
-          display: "waiting",
-          mode: "mri",
-        });
-      }
-
-      // Push trials to the timeline
-      timeline.push(...stageOneTrials);
-
-      const phaseTwoInstructions = [
-        react2html(
-          <Grommet>
-            <Box style={{ maxWidth: "50%", margin: "auto" }}>
-              <Heading level={1} margin="small" fill>
-                Instructions
-              </Heading>
-              <Heading level={2} margin="small" fill>
-                Stage Two
-              </Heading>
-              <Paragraph margin="small" size="large" fill>
-                In this stage, <b>you will play with a new partner</b>. This time your partner will be the one choosing
-                how the points are split between you both.
-              </Paragraph>
-              <Paragraph margin="small" size="large" fill>
-                Remember, your partner will be different to the one you played with earlier. Your partner will not know
-                how many points you have accumulated over the course of the game so far.
-              </Paragraph>
-              <Paragraph margin="small" size="large" fill>
-                <b>
-                  Your task will be to try to guess how your partner plans to divide the points between the two of you
-                  each round.
-                </b>
-              </Paragraph>
-            </Box>
-          </Grommet>
-        ),
-        react2html(
-          <Grommet>
-            <Box style={{ maxWidth: "50%", margin: "auto" }}>
-              <Heading level={1} margin="small" fill>
-                Instructions
-              </Heading>
-              <Heading level={2} margin="small" fill>
-                Stage Two
-              </Heading>
-              <Paragraph margin="small" size="large" fill>
-                <b>
-                  The number of times you correctly guess your partner&#39;s choices will be multiplied by 10 and added
-                  to your total points
-                </b>
-                . This will contribute to your chance to win a bonus at the end of the game.
-              </Paragraph>
-              <Paragraph margin="small" size="large" fill>
-                Let&#39;s get used to how stage two looks with some practice trials.
-              </Paragraph>
-              <Paragraph margin="small" size="large" fill>
-                In these practice trials, the points will not count toward your total and the decisions made by your
-                partner are not real.
-              </Paragraph>
-              <Paragraph margin="small" size="large" fill>
-                Click &#39;Next &gt;&#39; to begin!
-              </Paragraph>
-            </Box>
-          </Grommet>
-        ),
-      ];
-
-      // Break after Phase 1
-      // Add the instructions for the first break
-      timeline.push({
-        type: "instructions",
-        pages: phaseTwoInstructions,
-        allow_keys: Configuration.manipulations.useButtonInput,
-        key_forward: BINDINGS.NEXT,
-        key_backward: BINDINGS.PREVIOUS,
-        show_page_number: true,
-        show_clickable_nav: true,
-      });
-
-      // 3x practice trials for 'playerGuess'
-      timeline.push({
-        type: Configuration.studyName,
-        optionOneParticipant: 5,
-        optionOnePartner: 9,
-        optionTwoParticipant: 9,
-        optionTwoPartner: 9,
-        typeOne: "",
-        typeTwo: "",
-        display: "playerGuessPractice",
-        answer: "Option 1",
-        isPractice: true,
-      });
-
-      timeline.push({
-        type: Configuration.studyName,
-        optionOneParticipant: 6,
-        optionOnePartner: 6,
-        optionTwoParticipant: 10,
-        optionTwoPartner: 6,
-        typeOne: "",
-        typeTwo: "",
-        display: "playerGuessPractice",
-        answer: "Option 1",
-        isPractice: true,
-      });
-
-      timeline.push({
-        type: Configuration.studyName,
-        optionOneParticipant: 8,
-        optionOnePartner: 8,
-        optionTwoParticipant: 10,
-        optionTwoPartner: 8,
-        typeOne: "",
-        typeTwo: "",
-        display: "playerGuessPractice",
-        answer: "Option 1",
-        isPractice: true,
-      });
-
-      // Post-'playerGuess' practice instructions
-      timeline.push({
-        type: "instructions",
-        pages: [
-          react2html(
-            <Grommet>
-              <Box style={{ maxWidth: "50%", margin: "auto" }}>
-                <Heading level={1} margin="small" fill>
-                  Instructions
-                </Heading>
-                <Heading level={2} margin="small" fill>
-                  Stage Two
-                </Heading>
-                <Paragraph margin="small" size="large" fill>
-                  The practice trials are now over. Let&#39;s start the second stage of the game. You will answer a few
-                  questions before commencing the stage to ensure you understand the instructions.
-                </Paragraph>
-                <Paragraph margin="small" size="large" fill>
-                  Press &#39;Next &gt;&#39; to begin!
-                </Paragraph>
-              </Box>
-            </Grommet>
-          ),
-        ],
-        allow_keys: Configuration.manipulations.useButtonInput,
-        key_forward: BINDINGS.NEXT,
-        key_backward: BINDINGS.PREVIOUS,
-        show_page_number: true,
-        show_clickable_nav: true,
-      });
-
-      // Attention check question
-      timeline.push({
-        type: "attention-check",
-        style: "radio",
-        prompt: "In Stage Two, " + "who will be choosing the points you and your partner get?",
-        responses: ["Me", "By lottery", "My partner"],
-        correct: 2,
-        feedback: {
-          correct: "Correct! Your partner will be choosing the points you and your partner get.",
-          incorrect: "Incorrect. Your partner will be choosing the points. Please review the following instructions.",
-        },
-        input_schema: {
-          select: Configuration.manipulations.useButtonInput ? BINDINGS.SELECT : null,
-          next: Configuration.manipulations.useButtonInput ? BINDINGS.NEXT : null,
-          previous: Configuration.manipulations.useButtonInput ? BINDINGS.PREVIOUS : null,
-        },
-        confirm_continue: false,
-      });
-
-      timeline.push({
-        timeline: [
-          {
-            type: "instructions",
-            pages: phaseTwoInstructions,
-            allow_keys: Configuration.manipulations.useButtonInput,
-            key_forward: BINDINGS.NEXT,
-            key_backward: BINDINGS.PREVIOUS,
-            show_page_number: true,
-            show_clickable_nav: true,
-          },
-        ],
-        conditional_function: () => {
-          // Check if the response from the previous trial was correct
-          const data = jsPsych.data.get().last(1).values()[0];
-          return !data.attentionCorrect;
-        },
-      });
-
-      timeline.push({
-        type: "attention-check",
-        style: "radio",
-        prompt: "What multiplier will be added to your total correct predictions about your partner?",
-        responses: [
-          "My total correct answers will be multiplied by 5 and added to my points.",
-          "My total correct answers will be multiplied by 10 and added to my points.",
-        ],
-        correct: 1,
-        feedback: {
-          correct: "Correct! Your total correct answers will be multiplied by 10 and added to your points.",
-          incorrect:
-            "Incorrect. Your total correct answers will be multiplied by 10 and added to your points. Please review the following instructions.",
-        },
-        input_schema: {
-          select: Configuration.manipulations.useButtonInput ? BINDINGS.SELECT : null,
-          next: Configuration.manipulations.useButtonInput ? BINDINGS.NEXT : null,
-          previous: Configuration.manipulations.useButtonInput ? BINDINGS.PREVIOUS : null,
-        },
-        confirm_continue: false,
-      });
-
-      timeline.push({
-        timeline: [
-          {
-            type: "instructions",
-            pages: phaseTwoInstructions,
-            allow_keys: Configuration.manipulations.useButtonInput,
-            key_forward: BINDINGS.NEXT,
-            key_backward: BINDINGS.PREVIOUS,
-            show_page_number: true,
-            show_clickable_nav: true,
-          },
-        ],
-        conditional_function: () => {
-          // Check if the response from the previous trial was correct
-          const data = jsPsych.data.get().last(1).values()[0];
-          return !data.attentionCorrect;
-        },
-      });
-
-      // Insert instructions to let the participant know they will
-      // be matched with a partner
-      timeline.push({
-        type: "instructions",
-        pages: [
-          react2html(
-            <Grommet>
-              <Box>
-                <Heading level={1} margin="small" fill>
-                  Instructions
-                </Heading>
-                <Heading level={2} margin="small" fill>
-                  Matching
-                </Heading>
-                <Paragraph margin="small" size="large" fill>
-                  You will now be matched with a partner.
-                </Paragraph>
-                <Paragraph margin="small" size="large" fill>
-                  Press &#39;Next &gt;&#39; to continue.
-                </Paragraph>
-              </Box>
-            </Grommet>
-          ),
-        ],
-        allow_keys: Configuration.manipulations.useButtonInput,
-        key_forward: BINDINGS.NEXT,
-        key_backward: BINDINGS.PREVIOUS,
-        show_page_number: true,
-        show_clickable_nav: true,
-      });
-
-      // Insert another 'match' sequence into the timeline
-      timeline.push({
-        type: Configuration.studyName,
-        display: "loading",
-        state: "matchingIntentions",
-        runComputeOperation: true,
-      });
-
-      timeline.push({
-        type: Configuration.studyName,
-        display: "loaded",
-        state: "matchingIntentions",
-      });
-
-      // Insert `statusPreview` screen if the participant will be shown their status
-      if (Configuration.manipulations.enableStatusPhaseTwo) {
-        timeline.push({
-          type: Configuration.studyName,
-          display: "statusPreview",
-          nextPhase: "phaseTwo",
-          isPreviewPartnerHighStatus: Configuration.manipulations.isPartnerHighStatusPhaseTwo,
-        });
-      }
-
-      break;
-    }
-    case "mid2": {
-      // Shuffle, number, and add stage two trials
-      const stageTwoTrials = shuffle(randomisedTrials.phaseTwo);
-      let stageTwoCounter = 1;
-      for (const trial of stageTwoTrials) {
-        trial.trial_number = stageTwoCounter;
-        stageTwoCounter++;
-      }
-
-      // Insert Waiting screens before Phase 02
-      if (Configuration.manipulations.useButtonInput) {
-        // Facilitator waiting
-        timeline.push({
-          type: Configuration.studyName,
-          display: "waiting",
-          mode: "facilitator",
-        });
-        // MRI waiting
-        timeline.push({
-          type: Configuration.studyName,
-          display: "waiting",
-          mode: "mri",
-        });
-      }
-
-      // Push trials to the timeline
-      timeline.push(...stageTwoTrials);
-
-      // Inference screen
-      timeline.push({
-        type: Configuration.studyName,
-        display: "inference",
-      });
-
-      // Classification screen
-      timeline.push({
-        type: Configuration.studyName,
-        display: "classification",
-      });
-
-      const phaseThreeInstructions = [
-        // Part three instructions
-        react2html(
-          <Grommet>
-            <Box style={{ maxWidth: "50%", margin: "auto" }}>
-              <Heading level={1} margin="small" fill>
-                Instructions
-              </Heading>
-              <Heading level={2} margin="small" fill>
-                Stage Three
-              </Heading>
-              <Paragraph margin="small" size="large" fill>
-                In the final stage of this game, <b>you</b> will again be choosing how the points are split between
-                yourself and your partner. As before, you may choose to distribute the points however you like.
-              </Paragraph>
-              <Paragraph margin="small" size="large" fill>
-                Remember, your partner will be different to the ones you have previously played. You will not know how
-                many points they have accumulated over the course of the game so far.
-              </Paragraph>
-              <Paragraph margin="small" size="large" fill>
-                Click &#39;Next &gt;&#39; to be matched with your partner and start stage three. There will be no
-                practice trials beforehand. You will answer a few questions before commencing the stage to ensure you
-                understand the instructions.
-              </Paragraph>
-            </Box>
-          </Grommet>
-        ),
-      ];
-
-      // Add the second break instructions
-      timeline.push({
-        type: "instructions",
-        pages: phaseThreeInstructions,
-        allow_keys: Configuration.manipulations.useButtonInput,
-        key_forward: BINDINGS.NEXT,
-        key_backward: BINDINGS.PREVIOUS,
-        show_page_number: true,
-        show_clickable_nav: true,
-      });
-
-      timeline.push({
-        type: "attention-check",
-        style: "radio",
-        prompt: "Who is going to be your interaction partner in Stage Three?",
-        responses: ["A new anonymous partner.", "My partner from Stage Two."],
-        correct: 0,
-        feedback: {
-          correct: "Correct! You will be interacting with a new anonymous partner in Stage Three.",
-          incorrect:
-            "Incorrect. You will be interacting with a new anonymous partner in Stage Three. Please review the following instructions.",
-        },
-        input_schema: {
-          select: Configuration.manipulations.useButtonInput ? BINDINGS.SELECT : null,
-          next: Configuration.manipulations.useButtonInput ? BINDINGS.NEXT : null,
-          previous: Configuration.manipulations.useButtonInput ? BINDINGS.PREVIOUS : null,
-        },
-        confirm_continue: false,
-      });
-
-      timeline.push({
-        timeline: [
-          {
-            type: "instructions",
-            pages: phaseThreeInstructions,
-            allow_keys: Configuration.manipulations.useButtonInput,
-            key_forward: BINDINGS.NEXT,
-            key_backward: BINDINGS.PREVIOUS,
-            show_page_number: true,
-            show_clickable_nav: true,
-          },
-        ],
-        conditional_function: () => {
-          // Check if the response from the previous trial was correct
-          const data = jsPsych.data.get().last(1).values()[0];
-          return !data.attentionCorrect;
-        },
-      });
-
-      timeline.push({
-        type: "instructions",
-        pages: [
-          // Insert instructions to let the participant know they will
-          // be matched with a partner
-          react2html(
-            <Grommet>
-              <Box>
-                <Heading level={1} margin="small" fill>
-                  Instructions
-                </Heading>
-                <Heading level={2} margin="small" fill>
-                  Matching
-                </Heading>
-                <Paragraph margin="small" size="large" fill>
-                  You will now be matched with a partner.
-                </Paragraph>
-                <Paragraph margin="small" size="large" fill>
-                  Press &#39;Next &gt;&#39; to continue.
-                </Paragraph>
-              </Box>
-            </Grommet>
-          ),
-        ],
-        allow_keys: Configuration.manipulations.useButtonInput,
-        key_forward: BINDINGS.NEXT,
-        key_backward: BINDINGS.PREVIOUS,
-        show_page_number: true,
-        show_clickable_nav: true,
-      });
-
-      // Insert another 'match' sequence into the timeline
-      timeline.push({
-        type: Configuration.studyName,
-        display: "loading",
-        state: "matchingIntentions",
-        runComputeOperation: false,
-      });
-
-      timeline.push({
-        type: Configuration.studyName,
-        display: "loaded",
-        state: "matchingIntentions",
-      });
-
-      // Insert `statusPreview` screen if the participant will be shown their status
-      if (Configuration.manipulations.enableStatusPhaseThree) {
-        timeline.push({
-          type: Configuration.studyName,
-          display: "statusPreview",
-          nextPhase: "phaseThree",
-          isPreviewPartnerHighStatus: Configuration.manipulations.isPartnerHighStatusPhaseThree,
-        });
-      }
-
-      break;
-    }
-    case "playerGuess": {
-      // 'playerGuess' trials, similar to 'playerChoice'-type trials,
-      // but the returns are switched
-      randomisedTrials.phaseTwo.push({
-        type: Configuration.studyName,
-        optionOneParticipant: row.Option1_Partner,
-        optionOnePartner: row.Option1_PPT,
-        optionTwoParticipant: row.Option2_Partner,
-        optionTwoPartner: row.Option2_PPT,
-        typeOne: row.Type1,
-        typeTwo: row.Type2,
-        display: row.display,
-        answer: row.ANSWER,
-      });
-      break;
-    }
-    case "playerChoice": {
-      // 'playerChoice' trials
-      randomisedTrials.phaseOne.push({
-        type: Configuration.studyName,
-        optionOneParticipant: row.Option1_PPT,
-        optionOnePartner: row.Option1_Partner,
-        optionTwoParticipant: row.Option2_PPT,
-        optionTwoPartner: row.Option2_Partner,
-        typeOne: row.Type1,
-        typeTwo: row.Type2,
-        display: row.display,
-        answer: row.ANSWER,
-      });
-      break;
-    }
-    case "playerChoice2": {
-      // 'playerChoice2' trials
-      randomisedTrials.phaseThree.push({
-        type: Configuration.studyName,
-        optionOneParticipant: row.Option1_PPT,
-        optionOnePartner: row.Option1_Partner,
-        optionTwoParticipant: row.Option2_PPT,
-        optionTwoPartner: row.Option2_Partner,
-        typeOne: row.Type1,
-        typeTwo: row.Type2,
-        display: row.display,
-        answer: row.ANSWER,
-      });
-      break;
-    }
-    default: {
-      // Remaining trials
-      timeline.push({
-        type: Configuration.studyName,
-        optionOneParticipant: row.Option1_PPT,
-        optionOnePartner: row.Option1_Partner,
-        optionTwoParticipant: row.Option2_PPT,
-        optionTwoPartner: row.Option2_Partner,
-        typeOne: row.Type1,
-        typeTwo: row.Type2,
-        display: row.display,
-        answer: row.ANSWER,
-      });
-      break;
-    }
-  }
-}
-
-// Shuffle, number, and add stage three trials
-const stageThreeTrials = shuffle(randomisedTrials.phaseThree);
-let stageThreeCounter = 1;
-for (const trial of stageThreeTrials) {
-  trial.trial_number = stageThreeCounter;
-  stageThreeCounter++;
-}
-
-// Insert Waiting screens before Phase 03
-if (Configuration.manipulations.useButtonInput) {
-  // Facilitator waiting
-  timeline.push({
-    type: Configuration.studyName,
-    display: "waiting",
-    mode: "facilitator",
-  });
-  // MRI waiting
-  timeline.push({
-    type: Configuration.studyName,
-    display: "waiting",
-    mode: "mri",
-  });
-}
-
-// Push trials to the timeline
-timeline.push(...stageThreeTrials);
-
-// Add a summary screen
-timeline.push({
-  type: Configuration.studyName,
-  display: "summary",
-});
-
-// Agency screen
-timeline.push({
-  type: Configuration.studyName,
-  display: "agency",
-});
-
-// Extra questionnaires
-if (Configuration.manipulations.enableEndingQuestionnaires) {
-  // Screen time questionnaire
-  if (Flags.isEnabled("enableQuestionnaireScreentime")) {
-    timeline.push({
-      type: Configuration.studyName,
-      display: "screentime",
-    });
-  }
-
-  // DASS screen
-  if (Flags.isEnabled("enableQuestionnaireDASS")) {
-    timeline.push({
-      type: Configuration.studyName,
-      display: "dass",
-    });
-  }
-
-  // Demographics screen
-  if (Flags.isEnabled("enableQuestionnaireDemographics")) {
-    timeline.push({
-      type: Configuration.studyName,
-      display: "demographics",
-    });
-  }
-
-  // Resources screen
-  timeline.push({
-    type: Configuration.studyName,
-    display: "resources",
-  });
-}
-
-// End screen
-timeline.push({
-  type: Configuration.studyName,
-  display: "end",
-});
-
-// Configure and start the experiment
 experiment.start({
   timeline: timeline,
   show_progress_bar: true,

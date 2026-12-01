@@ -1,58 +1,41 @@
 /**
- * @file Utility functions for experiment data management and React rendering.
+ * @file Helper functions: points totals, rendering React to HTML, the local storage backup of the
+ * task data, and generating partner IDs and status values.
  *
- * Core functions:
- * - `calculatePoints`: Computes points from trials based on display type and column
- * - `react2html`: Converts React elements to HTML strings for jsPsych
- * - `getLocalStorage`: Retrieves experiment data from browser storage
- * - `initializeLocalStorage`: Sets up storage for new experiment runs
- * - `saveToLocalStorage`: Backs up experiment data during runtime
- * - `setCompleted`: Manages experiment completion state
+ * The backup is a list of runs stored under the `Configuration.studyName` key. Each run holds its
+ * experiment ID, start time, completed flag, and the data of each trial.
  *
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
-// React imports
 import { ReactElement } from "react";
 import { renderToString } from "react-dom/server";
-
-// Custom types
 import type { BackupStorage, Display } from "types";
-
-// File saving
 import FileSaver from "file-saver";
-
-// Logging
 import consola from "consola";
-
-// Random number generation
 import { randomUniform } from "d3-random";
-
-// Experiment configuration
 import { Configuration } from "src/configuration";
 
-// Feature flags
-import { Flags } from "src/flags";
-
-// Declare jsPsych
+// jsPsych is a global, loaded by `neurocog`
 declare const jsPsych: any;
 
 /**
- * Calculate the points gained from all prior trials of a specific display type
- * @param {Display} display the type of display to calculate total points from
- * @param {string} column the name of the column storing the points received
- * from each trial
- * @return {number} total points received from trials with a specific display
+ * Sum the points from all completed trials of one type. For 'playerGuess' trials, the points come
+ * from the partner's choice, and the participant also gets 10 points per correct guess.
+ * @param {Display} display the trial type
+ * @param {string} column the data column to sum. For 'playerGuess' trials, only whether it starts
+ * with "player" (participant points) or not (partner points) is used.
+ * @return {number} the total points
  */
 export const calculatePoints = (display: Display, column: string): number => {
-  // Generate debugging text
   let pointText = "--- Points ---\n";
   pointText += `Display: ${display}\n`;
   pointText += `Column: ${column}\n`;
 
   let points = 0;
   if (display === "playerGuess") {
-    // `playerGuess` phases calculated differently, since options are presented
-    // in reverse order
+    // With the partner's choices from the model, the 'Trial' screen records the participant's points
+    // in the `partnerPoints_*` columns and the partner's in the `playerPoints_*` columns.
+    // `realAnswer` is the partner's choice.
     const dataCollection = jsPsych.data
       .get()
       .filter({
@@ -60,30 +43,24 @@ export const calculatePoints = (display: Display, column: string): number => {
       })
       .values();
 
-    // Iterate through the data collection
     for (const row of dataCollection) {
       const realAnswer = row.realAnswer;
-      // Determine if for the player or the partner
       if (column.startsWith("player")) {
         if (realAnswer === "Option 1") {
-          // Option 1
           points += row.partnerPoints_option1;
         } else {
-          // Option 2
           points += row.partnerPoints_option2;
         }
       } else {
         if (realAnswer === "Option 1") {
-          // Option 1
           points += row.playerPoints_option1;
         } else {
-          // Option 2
           points += row.playerPoints_option2;
         }
       }
     }
 
-    // Add bonus points for correct guesses (player only)
+    // 10 bonus points for each correct guess, for the participant only
     if (column.startsWith("player")) {
       pointText += `Calculations: \n`;
       pointText += `\tPre-bonus: ${points}\n`;
@@ -99,7 +76,6 @@ export const calculatePoints = (display: Display, column: string): number => {
       pointText += `\tPost-bonus: ${points}\n`;
     }
   } else {
-    // All other phases can be calculated using a jsPsych data query
     points = jsPsych.data
       .get()
       .filter({
@@ -115,12 +91,12 @@ export const calculatePoints = (display: Display, column: string): number => {
 };
 
 /**
- * Utility function to turn React elements into a string of HTML markup
- * @param {ReactElement} element the React element to render
- * @return {string} raw HTML
+ * Render a React element to HTML, for jsPsych plugins that take HTML strings
+ * @param {ReactElement} element the element to render
+ * @return {string} the HTML
  */
 export const react2html = (element: ReactElement): string => {
-  // Suppress console warnings during server-side rendering
+  // Hide the `useLayoutEffect` warnings React logs when rendering to a string
   const originalError = console.error;
   console.error = (...args: any[]) => {
     if (/useLayoutEffect/.test(args[0])) return;
@@ -128,16 +104,14 @@ export const react2html = (element: ReactElement): string => {
   };
 
   const html = renderToString(element);
-
-  // Restore console.error
   console.error = originalError;
 
   return html;
 };
 
 /**
- * Retrieve the task data from local storage
- * @return {BackupStorage[]} the data associated with the experiment
+ * Read the backup of every run from local storage
+ * @return {BackupStorage[]} the runs, oldest first, or an empty list if there is no backup
  */
 export const getLocalStorage = (): BackupStorage[] => {
   const data = localStorage.getItem(Configuration.studyName);
@@ -149,20 +123,18 @@ export const getLocalStorage = (): BackupStorage[] => {
 };
 
 /**
- * Initialize the local storage for a new experiment
- * @param {string} id the experiment ID
+ * Add a new run to the backup. If the previous run did not complete and
+ * `enablePreviousExperimentPrompt` is enabled, first offer to download its data as JSON.
+ * @param {string} id the experiment ID of the new run
  */
 export const initializeLocalStorage = (id: string): void => {
-  // Get the list of existing experiments
   const stored: BackupStorage[] = getLocalStorage();
   if (stored.length > 0) {
     consola.info("Existing experiments:", stored);
-    // Run a check to see if the most recent experiment has already been completed
     if (stored.length > 0 && !stored[stored.length - 1].completed) {
       consola.warn("Previous experiment was not completed");
 
-      // If the user has not disabled the prompt, show it
-      if (Flags.isEnabled("enablePreviousExperimentPrompt")) {
+      if (Configuration.features.enablePreviousExperimentPrompt) {
         const confirm = window.confirm(
           "The previous experiment was not completed. Click OK to download the data from the previous experiment, or click Cancel to discard the data and continue."
         );
@@ -181,7 +153,6 @@ export const initializeLocalStorage = (id: string): void => {
     }
   }
 
-  // Add the new experiment to the list and store
   const experiment: BackupStorage = {
     experimentID: id,
     timestamp: Date.now(),
@@ -194,9 +165,9 @@ export const initializeLocalStorage = (id: string): void => {
 };
 
 /**
- * Save data to the experiment's backup storage
- * @param {string} id the experiment ID
- * @param {any} data the jsPsych data object to store
+ * Add the data of one trial to a run in the backup
+ * @param {string} id the experiment ID of the run
+ * @param {any} data the data of the trial
  */
 export const saveToLocalStorage = (id: string, data: any): void => {
   const stored = getLocalStorage();
@@ -205,10 +176,8 @@ export const saveToLocalStorage = (id: string, data: any): void => {
     return;
   }
 
-  // Iterate through the list of experiments
   for (const experiment of stored) {
     if (experiment.experimentID === id) {
-      // Update the data for the experiment
       experiment.data.push(data);
       localStorage.setItem(Configuration.studyName, JSON.stringify(stored));
       consola.success(`Data saved to local storage for experiment ID: ${id}`);
@@ -219,9 +188,9 @@ export const saveToLocalStorage = (id: string, data: any): void => {
 };
 
 /**
- * Toggle the completed flag in local storage
- * @param {string} id the experiment ID
- * @param {boolean} state the new state of the completed flag
+ * Set the completed flag of a run in the backup
+ * @param {string} id the experiment ID of the run
+ * @param {boolean} state the value of the flag
  */
 export const setCompleted = (id: string, state: boolean): void => {
   const stored = getLocalStorage();
@@ -230,10 +199,8 @@ export const setCompleted = (id: string, state: boolean): void => {
     return;
   }
 
-  // Iterate through the list of experiments
   for (const experiment of stored) {
     if (experiment.experimentID === id) {
-      // Update the completed flag
       experiment.completed = state;
       localStorage.setItem(Configuration.studyName, JSON.stringify(stored));
       consola.success(`Completed flag set for experiment ID: ${id}, ${state}`);
@@ -244,8 +211,8 @@ export const setCompleted = (id: string, state: boolean): void => {
 };
 
 /**
- * Generate a random 8-character alphanumeric ID for a partner
- * @return {string} the generated ID
+ * Generate a random ID for a Cyberball partner, shown on screen and used to generate its avatar
+ * @return {string} 8 random characters from A-Z and 0-9
  */
 export const generatePartnerID = (): string => {
   const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
@@ -253,8 +220,11 @@ export const generatePartnerID = (): string => {
 };
 
 /**
- * Generate the participant and partner statuses using uniform distributions
- * @returns Object containing participant status (40-60%), partner low status (10-25%), and partner high status (75-90%)
+ * Generate the status of the participant and of the low and high status versions of each partner,
+ * each drawn from a uniform distribution and rounded to one decimal place. The participant's status
+ * is 40-60, low statuses are 10-25, and high statuses are 75-90, on a 0-100 scale.
+ * @return {object} the participant status, and the low and high status of the Cyberball partner and
+ * the partners of stages one, two and three
  */
 export const generateStatuses = (): {
   participantDefaultStatus: number;
@@ -267,36 +237,28 @@ export const generateStatuses = (): {
   partnerThreeLowStatus: number;
   partnerThreeHighStatus: number;
 } => {
-  // Create uniform distribution generators
   const participantRandom = randomUniform(40, 60);
   const partnerLowRandom = randomUniform(10, 25);
   const partnerHighRandom = randomUniform(75, 90);
 
-  // Generate the statuses using uniform distributions
-  const participantDefaultStatus = Math.round(participantRandom() * 10) / 10; // Round to 1 decimal place
+  const participantDefaultStatus = Math.round(participantRandom() * 10) / 10;
 
-  // Cyberball partner statuses
   const partnerCyberballLowStatus = Math.round(partnerLowRandom() * 10) / 10;
   const partnerCyberballHighStatus = Math.round(partnerHighRandom() * 10) / 10;
 
-  // Phase One partner statuses
   const partnerOneLowStatus = Math.round(partnerLowRandom() * 10) / 10;
   const partnerOneHighStatus = Math.round(partnerHighRandom() * 10) / 10;
 
-  // Phase Two partner statuses
   const partnerTwoLowStatus = Math.round(partnerLowRandom() * 10) / 10;
   const partnerTwoHighStatus = Math.round(partnerHighRandom() * 10) / 10;
 
-  // Phase Three partner statuses
   const partnerThreeLowStatus = Math.round(partnerLowRandom() * 10) / 10;
   const partnerThreeHighStatus = Math.round(partnerHighRandom() * 10) / 10;
 
-  // Log the statuses
   consola.info(
     `Generated statuses:\nParticipant: ${participantDefaultStatus}%\nPartner Cyberball Low: ${partnerCyberballLowStatus}%, Partner Cyberball High: ${partnerCyberballHighStatus}%\nPartner One Low: ${partnerOneLowStatus}%, Partner One High: ${partnerOneHighStatus}%\nPartner Two Low: ${partnerTwoLowStatus}%, Partner Two High: ${partnerTwoHighStatus}%\nPartner Three Low: ${partnerThreeLowStatus}%, Partner Three High: ${partnerThreeHighStatus}%`
   );
 
-  // Return all three statuses
   return {
     participantDefaultStatus,
     partnerCyberballLowStatus,

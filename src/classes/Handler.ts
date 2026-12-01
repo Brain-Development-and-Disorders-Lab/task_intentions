@@ -1,38 +1,23 @@
 /**
- * @file Handler class for managing trial-specific event handling and data collection
- *
- * This class encapsulates all handler functions that are called during a specific trial
- * in the experiment. Each trial creates a new Handler instance, which receives:
- * - The current dataframe for data collection
- * - A callback function for trial-specific events
- *
- * The Handler class is responsible for:
- * - Processing participant responses and interactions
- * - Recording trial data and timestamps
- * - Managing trial state transitions
- * - Coordinating with the Compute class for partner behavior
- *
+ * @file `Handler` class. Each trial creates one, and its methods are passed to the screen as the
+ * screen's `handler`. Each method records the screen's responses in the trial's data, then calls
+ * the callback that finishes the trial.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
-// Custom types
 import type { Dataframe, Options, Points } from "types";
-
-// Logging library
 import consola from "consola";
 
 /**
- * @summary Utility class exposing each of the different handlers
- * used by the screens of the game
+ * Response handlers for the screens of one trial
  */
 class Handler {
   private dataframe: Dataframe;
   public callback: () => void;
 
   /**
-   * Default constructor
-   * @param {Data} dataframe jsPsych data
-   * @param {function} callback default callback after the handlers
-   * @constructor
+   * Create the handlers for one trial
+   * @param {Dataframe} dataframe data of the trial, updated by the handlers
+   * @param {function(): void} callback finishes the trial, called by every handler
    */
   constructor(dataframe: Dataframe, callback: () => void) {
     this.dataframe = dataframe;
@@ -40,38 +25,33 @@ class Handler {
   }
 
   /**
-   * Get the dataframe being modified
-   * @return {Data}
+   * Get the data of the trial
+   * @return {Dataframe} the data of the trial
    */
   public getDataframe(): Dataframe {
     return this.dataframe;
   }
 
   /**
-   * Handle selection events in a particular trial
-   * @param {Options} option selected option
-   * @param {Points} points selected option
-   * @param {Options} answer selected option
+   * Record the option selected in a 'Trial' screen
+   * @param {Options} option the option selected by the participant
+   * @param {{ options: Points }} points points of both options
+   * @param {Options} answer the partner's choice ('playerGuess' trials), or the given answer
    */
   public option(option: Options, points: { options: Points }, answer: Options): void {
     consola.debug("Option response:", option, points, answer);
-    // Store the correct answer
     this.dataframe.realAnswer = answer;
 
-    // Check if they chose the correct option. We record this
-    // for all trials, but we only need 'playerGuess'-type trials
+    // Recorded for all trials, but only meaningful in 'playerGuess' trials
     this.dataframe.correctGuess = option === answer ? 1 : 0;
 
-    // Store the participant selection
     this.dataframe.selectedOption_player = option === "Option 1" ? 1 : 2;
 
-    // Store the points as provided
     this.dataframe.playerPoints_option1 = points.options.one.participant;
     this.dataframe.partnerPoints_option1 = points.options.one.partner;
     this.dataframe.playerPoints_option2 = points.options.two.participant;
     this.dataframe.partnerPoints_option2 = points.options.two.partner;
 
-    // All other trials, add points from option participant selected
     if (option === "Option 1") {
       this.dataframe.playerPoints_selected = points.options.one.participant;
       this.dataframe.partnerPoints_selected = points.options.one.partner;
@@ -80,72 +60,62 @@ class Handler {
       this.dataframe.partnerPoints_selected = points.options.two.partner;
     }
 
-    // Finish trial
     this.callback();
   }
 
   /**
-   * Handler called after avatar selected
-   * @param {number} selection avatar selection key
+   * Store the avatar chosen in the 'SelectAvatar' screen in the experiment state
+   * @param {number} selection index of the avatar in `Configuration.avatars.names.participant`
    */
   public selection(selection: number): void {
     consola.debug("Selection response:", selection);
-    // Update the global Experiment state
     window.Experiment.getState().set("participantAvatar", selection);
 
-    // Finish trial
     this.callback();
   }
 
   /**
-   * Handler called after questions completed
-   * @param {number} one value of the first slider
-   * @param {number} two value of the second slider
+   * Record the responses to the 'Inference' screen
+   * @param {number} one first slider (partner motivated by earning points), 0-100
+   * @param {number} two second slider (partner motivated by reducing the participant's bonus), 0-100
    */
   public inference(one: number, two: number): void {
     consola.debug("Inference responses:", one, two);
-    // Store the responses
     this.dataframe.questionnaireResponseInferenceSelfish = one;
     this.dataframe.questionnaireResponseInferenceHarm = two;
 
-    // Finish trial
     this.callback();
   }
 
   /**
-   * Handler called after agency question completed
-   * @param {number} value value of the agency slider
+   * Record the response to the 'Agency' screen
+   * @param {number} value slider value, 0-100
    */
   public agency(value: number): void {
     consola.debug("Agency response:", value);
-    // Store the responses
     this.dataframe.questionnaireResponseAgency = value;
 
-    // Finish trial
     this.callback();
   }
 
   /**
-   * Handler called after classification question completed
-   * @param {string} type the participant's classification
-   * of their partner
+   * Record the response to the 'Classification' screen
+   * @param {string} type text of the option selected by the participant
    */
   public classification(type: string): void {
     consola.debug("Classification response:", type);
-    // Store the responses
     this.dataframe.questionnaireResponseClassification = type;
 
-    // Finish trial
     this.callback();
   }
 
   /**
-   * Handler called after status questions completed
+   * Record the responses to the social status questionnaire ('Status' screen)
    * @param {number} closeFriends number of close friends
-   * @param {number} partyInvitations number of party invitations
-   * @param {number} meanPeople number of mean people
+   * @param {number} partyInvitations how often invited to parties, 0 (never) to 7 (all the time)
+   * @param {number} meanPeople how often people are mean, 0 (never) to 7 (all the time)
    * @param {number} socialMediaFollowers number of social media followers
-   * @param {number} socialMediaFollowing number of social media following
+   * @param {number} socialMediaFollowing number of social media accounts followed
    */
   public status(
     closeFriends: number,
@@ -162,25 +132,23 @@ class Handler {
       socialMediaFollowers,
       socialMediaFollowing
     );
-    // Store the responses
     this.dataframe.questionnaireResponseCloseFriends = closeFriends;
     this.dataframe.questionnaireResponsePartyInvitations = partyInvitations;
     this.dataframe.questionnaireResponseMeanPeople = meanPeople;
     this.dataframe.questionnaireResponseSocialMediaFollowers = socialMediaFollowers;
     this.dataframe.questionnaireResponseSocialMediaFollowing = socialMediaFollowing;
 
-    // Finish trial
     this.callback();
   }
 
   /**
-   * Handler called after loading request completed (for matching state)
-   * @param {boolean} storeParameters whether to store the parameters
-   * @param {number[]} participantParameters generated model
-   * parameters for participant
-   * @param {number[]} partnerParameters generated model parameters for partner
-   * @param {number} setupDuration duration of the setup operation in ms
-   * @param {number} operationDuration duration of the operation operation in ms
+   * Record the results of a 'Loading' screen, and the status values of the participant and every
+   * partner
+   * @param {boolean} storeParameters whether the model ran, so the parameters should be recorded
+   * @param {number[]} participantParameters participant's model parameters, [alpha, beta]
+   * @param {number[]} partnerParameters partner's model parameters, [alpha, beta]
+   * @param {number} setupDuration duration of the WebR setup in ms, or 0
+   * @param {number} operationDuration duration of the model run in ms, or 0
    */
   public loading(
     storeParameters: boolean,
@@ -191,16 +159,13 @@ class Handler {
   ): void {
     if (storeParameters) {
       consola.debug("Loading responses:", participantParameters, partnerParameters);
-      // Store participant parameters
       this.dataframe.server_alpha_ppt = participantParameters[0];
       this.dataframe.server_beta_ppt = participantParameters[1];
 
-      // Store partner parameters
       this.dataframe.server_alpha_par = partnerParameters[0];
       this.dataframe.server_beta_par = partnerParameters[1];
     }
 
-    // Store timing data
     this.dataframe.setupDuration = 0;
     this.dataframe.operationDuration = 0;
     if (setupDuration > 0) {
@@ -210,7 +175,6 @@ class Handler {
       this.dataframe.operationDuration = operationDuration;
     }
 
-    // Store social status
     const experiment = window.Experiment;
     this.dataframe.participantDefaultStatus = experiment.getState().get("participantDefaultStatus");
     this.dataframe.partnerCyberballLowStatus = experiment.getState().get("partnerCyberballLowStatus");
@@ -222,13 +186,12 @@ class Handler {
     this.dataframe.partnerThreeLowStatus = experiment.getState().get("partnerThreeLowStatus");
     this.dataframe.partnerThreeHighStatus = experiment.getState().get("partnerThreeHighStatus");
 
-    // Finish trial
     this.callback();
   }
 
   /**
-   * Handler called after DASS questionnaire completed
-   * @param {number[]} responses array of responses (0-3) for each question
+   * Record the responses to the DASS-21 questionnaire
+   * @param {number[]} responses response to each question, 0-3, or -1 if unanswered
    */
   public dass(responses: number[]): void {
     consola.debug("DASS responses:", responses);
@@ -237,9 +200,9 @@ class Handler {
   }
 
   /**
-   * Handler called after screentime questionnaire completed
-   * @param {number} weekdayTime value of the weekday response
-   * @param {number} weekendTime value of the weekend response
+   * Record the responses to the social media usage questionnaire ('Screentime' screen)
+   * @param {number} weekdayTime weekday usage, 1-9
+   * @param {number} weekendTime weekend usage, 1-9
    */
   public screentime(weekdayTime: number, weekendTime: number): void {
     consola.debug("Screentime responses:", weekdayTime, weekendTime);
@@ -248,14 +211,14 @@ class Handler {
   }
 
   /**
-   * Handler called after demographics questionnaire completed
-   * @param {number} age age of the participant
-   * @param {string} genderIdentity gender identity of the participant
-   * @param {string} ethnicity ethnicity of the participant
-   * @param {string} householdIncome household income of the participant
-   * @param {string} education education of the participant
-   * @param {boolean} socialMediaDaily whether the participant uses social media daily
-   * @param {string} socialMediaPlatforms social media platforms used by the participant
+   * Record the responses to the demographics questionnaire
+   * @param {number} age age, or 0 if not a number
+   * @param {string} genderIdentity selected option, or the self-description
+   * @param {string} ethnicity selected option, or the description given for "Other ethnic group"
+   * @param {string} householdIncome selected income range
+   * @param {string} education selected education level
+   * @param {boolean} socialMediaDaily whether social media is used every day or most days
+   * @param {string} socialMediaPlatforms platforms used, separated by ", "
    */
   public demographics(
     age: number,
@@ -287,10 +250,10 @@ class Handler {
   }
 
   /**
-   * Handler called after Cyberball game completed
-   * @param {number} tossCount number of times the ball was tossed
-   * @param {number} participantTossCount number of times the participant tossed the ball
-   * @param {number} participantCatchCount number of times the participant caught the ball
+   * Record the results of the Cyberball game
+   * @param {number} tossCount number of throws by all players
+   * @param {number} participantTossCount number of throws by the participant
+   * @param {number} participantCatchCount number of throws to the participant
    */
   public cyberball(tossCount: number, participantTossCount: number, participantCatchCount: number): void {
     consola.debug("Cyberball statistics:", tossCount, participantTossCount, participantCatchCount);

@@ -1,12 +1,18 @@
-// bindings.ts
-// Author: Henry Burgess
-// Description: File contains the keybindings for the alternate input functionality,
-// specifically input from a button box and the MRI capture signal.
+/**
+ * @file Key bindings for button-box input (`useButtonInput`), the MRI trigger signal, and the
+ * facilitator continue key.
+ * @author Henry Burgess <henry.burgess@wustl.edu>
+ */
 
 export const BINDINGS = {
-  PREVIOUS: "1", // Used to select the first option, or navigate previous
-  NEXT: "2", // Used to select the second option, or navigate next
-  SELECT: "3", // Used to select an option
-  SIGNAL: "5", // Received from MRI
-  CONTINUE: "c", // Used to continue the experiment
+  // Select the previous element, or the previous instructions page
+  PREVIOUS: "1",
+  // Select the next element, or the next instructions page
+  NEXT: "2",
+  // Interact with the selected element
+  SELECT: "3",
+  // Trigger signal sent by the MRI scanner
+  SIGNAL: "5",
+  // Facilitator key to leave the "facilitator" waiting screen
+  CONTINUE: "c",
 };

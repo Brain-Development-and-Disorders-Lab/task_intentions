@@ -1,100 +1,73 @@
 /**
- * @file `SelectAvatar` screen for participant avatar selection.
- *
- * This screen allows participants to choose their avatar representation
- * for the experiment. Key features include:
- * - Grid of six unique avatar options
- * - Interactive selection with visual feedback
- * - Dynamic size transitions for selected avatar
- * - Response validation before proceeding
- *
+ * @file `SelectAvatar` screen. The participant chooses one of the participant avatars in
+ * `Configuration.avatars.names.participant`, and the index is passed to `Handler.selection`.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
-// React import
 import React, { FC, ReactElement, useState } from "react";
-
-// Grommet UI components
 import { Box, Button, Heading, Keyboard } from "grommet";
 import { LinkNext } from "grommet-icons";
-
-// Custom types
 import type { Screens } from "types";
-
-// Configuration
 import { Configuration } from "src/configuration";
-
-// Components
 import Character from "src/view/components/Character";
-
-// Input bindings
 import { BINDINGS } from "src/bindings";
 
 /**
- * @summary Generate a 'SelectAvatar' screen presenting a row of six avatars for participant selection
- * @param {Screens.SelectAvatar} props Component props containing:
- *  - onContinue: {() => void} Callback function when participant continues
- * @return {ReactElement} 'SelectAvatar' screen with avatar selection grid and continue button
+ * Show the participant avatars. With the mouse, the participant clicks an avatar and then Continue. With
+ * `useButtonInput`, `PREVIOUS` and `NEXT` cycle through the avatars and `SELECT` confirms, and there is no Continue
+ * button.
+ * @param {Screens.SelectAvatar} props `handler`, called with the selected avatar index
+ * @return {ReactElement}
  */
 const SelectAvatar: FC<Screens.SelectAvatar> = (props: Screens.SelectAvatar): ReactElement => {
-  // Get the global 'Experiment' instance
   const experiment = window.Experiment;
 
-  // Get the list of all avatars
   const avatars = Configuration.avatars.names.participant;
 
-  // Configure relevant states
   const [selectedAvatarName, setSelectedAvatarName] = useState("none");
   const [selectedAvatarIndex, setSelectedAvatarIndex] = useState(experiment.getState().get("participantAvatar") || 0);
 
   /**
-   * Handle keyboard input from user interaction
-   * @param {React.KeyboardEvent<HTMLElement>} event Keyboard input event
+   * Handle the button box keys when `useButtonInput` is enabled. The highlighted index is also written to
+   * `participantAvatar` in the experiment state.
+   * @param {React.KeyboardEvent<HTMLElement>} event the key press
    */
   const inputHandler = (event: React.KeyboardEvent<HTMLElement>) => {
-    // Disable keyboard input if not enabled in configuration
     if (!Configuration.manipulations.useButtonInput) return;
 
-    // Avoid holding the key down
+    // Ignore auto-repeat from a held key
     if (event.repeat) return;
     event.preventDefault();
 
     let selectedIndex = experiment.getState().get("participantAvatar") || 0;
     if (event.key.toString() === BINDINGS.NEXT) {
-      // Increment `selectedIndex`, reset if required
       if (selectedIndex + 1 > avatars.length - 1) {
         selectedIndex = 0;
       } else {
         selectedIndex = selectedIndex + 1;
       }
-      // Apply the value of `selectedIndex`
       experiment.getState().set("participantAvatar", selectedIndex);
       setSelectedAvatarIndex(selectedIndex);
       setSelectedAvatarName(avatars[selectedIndex]);
     } else if (event.key.toString() === BINDINGS.PREVIOUS) {
-      // Decrement `selectedIndex`, reset if required
       if (selectedIndex - 1 < 0) {
         selectedIndex = avatars.length - 1;
       } else {
         selectedIndex = selectedIndex - 1;
       }
-      // Apply the value of `selectedIndex`
       experiment.getState().set("participantAvatar", selectedIndex);
       setSelectedAvatarIndex(selectedIndex);
       setSelectedAvatarName(avatars[selectedIndex]);
     } else if (event.key.toString() === BINDINGS.SELECT) {
-      // Complete the avatar selection by passing the handler the avatar index
       props.handler(selectedIndex);
     }
   };
 
   return (
     <Keyboard onKeyDown={inputHandler} target={"document"}>
-      {/* Heading component */}
       <Heading margin="medium" fill>
         Choose your Avatar!
       </Heading>
 
-      {/* Avatar components */}
       <Box direction="row" align="center" justify="center" height="small" margin="medium" gap="medium">
         {avatars.map((avatar, i) => {
           return (
@@ -121,7 +94,6 @@ const SelectAvatar: FC<Screens.SelectAvatar> = (props: Screens.SelectAvatar): Re
         })}
       </Box>
 
-      {/* Continue button */}
       {!Configuration.manipulations.useButtonInput && (
         <Button
           id="select-avatar-button"

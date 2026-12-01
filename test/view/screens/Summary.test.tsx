@@ -1,15 +1,12 @@
 /**
- * @file 'Summary' screen tests
+ * @file Tests for the `Summary` screen.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
-// React import
 import React from "react";
 
-// Test utilities
 import { waitFor, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 
-// Custom render function
 import { render } from "test/utils/functions";
 
 // Wrapper component
@@ -23,7 +20,6 @@ jest.mock("jspsych");
 import { Experiment } from "neurocog";
 jest.mock("neurocog");
 
-// Custom types
 import { RecursivePartial, Screens } from "types";
 
 // Setup the Experiment instances
@@ -43,7 +39,6 @@ test("loads and displays Summary screen", async () => {
   const props: Screens.Summary = {
     trial_number: 0,
     display: "summary",
-    postPhase: "playerChoice",
     handler: () => {
       console.info("Selection handler called");
     },

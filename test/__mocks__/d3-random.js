@@ -1,15 +1,17 @@
 /**
- * Mock for d3-random library for Jest tests
- * Provides deterministic random number generation for testing
+ * @file Mock of `d3-random` for Jest, returning predictable values.
  */
 
-// Mock randomUniform function that returns a generator function
+/**
+ * Mock of `randomUniform`. Call n of the generator returns `min + (max - min) * ((n * 0.1) % 1)`.
+ * @param {number} min lower bound
+ * @param {number} max upper bound
+ * @return {function(): number} the generator
+ */
 const mockRandomUniform = (min, max) => {
-  // Return a function that generates deterministic values for testing
   let callCount = 0;
   return () => {
     callCount++;
-    // Generate deterministic values based on call count for consistent testing
     const seed = (callCount * 0.1) % 1;
     return min + (max - min) * seed;
   };

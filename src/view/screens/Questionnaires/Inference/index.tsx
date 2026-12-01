@@ -1,79 +1,52 @@
 /**
- * @file `Inference` screen for collecting partner behavior inferences.
- *
- * This screen collects participants' assessments of their partner's
- * decision-making motivations using continuous rating scales. Key features include:
- * - Dual slider interface for separate ratings
- * - Questions about partner's selfishness and harm intentions
- * - Response validation for both sliders
- * - Support for both standard and alternate input modes
- *
+ * @file `Inference` questionnaire screen, shown after stage two. Asks, on two 0-100 sliders, how far the partner's
+ * decisions were driven by earning points and by reducing the participant's bonus, and passes both values to
+ * `Handler.inference`.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
-// React import
 import React, { FC, ReactElement, useState } from "react";
-
-// Grommet UI components
 import { Box, Button, Keyboard, Paragraph } from "grommet";
 import { LinkNext } from "grommet-icons";
-
-// Custom types
 import type { Screens } from "types";
-
-// Custom components
 import Slider from "src/view/components/Slider";
-
-// Keyboard input bindings
 import { BINDINGS } from "src/bindings";
-
-// Experiment configuration
 import { Configuration } from "src/configuration";
 
-// Constants
 const SLIDER_DEFAULT = 50;
 
 /**
- * @summary Generate an 'Inference' screen presenting two sliders for participant interaction
- * @param {Screens.Inference} props Component props containing:
- *  - firstQuestion: {string} Question text for first slider
- *  - secondQuestion: {string} Question text for second slider
- *  - firstLeftLabel: {string} Left label for first slider
- *  - firstRightLabel: {string} Right label for first slider
- *  - secondLeftLabel: {string} Left label for second slider
- *  - secondRightLabel: {string} Right label for second slider
- *  - onContinue: {() => void} Callback function when participant continues
- * @return {ReactElement} 'Inference' screen with two interactive sliders and questions
+ * Show the two questions and sliders. Continue is enabled once both sliders have been moved.
+ *
+ * With `useButtonInput`, `selectedElementIndex` is the highlighted element (0: first slider, 1: second slider,
+ * 2: Continue). `SELECT` on a slider toggles `elementFocused`. While focused, `PREVIOUS` and `NEXT` change the value
+ * by 1; otherwise they move the highlight.
+ * @param {Screens.Inference} props `handler`, called with the first and second slider values
+ * @return {ReactElement}
  */
 const Inference: FC<Screens.Inference> = (props: Screens.Inference): ReactElement => {
-  // Slider states, monitor if they have been interacted with
-  // Top slider
   const [firstMoved, setFirstMoved] = useState(false);
   const [firstValue, setFirstValue] = useState(SLIDER_DEFAULT);
 
-  // Second slider
   const [secondMoved, setSecondMoved] = useState(false);
   const [secondValue, setSecondValue] = useState(SLIDER_DEFAULT);
 
-  // Selected UI element (used for alternate input)
   const [selectedElementIndex, setSelectedElementIndex] = useState(0);
   const [elementFocused, setElementFocused] = useState(false);
 
   /**
-   * Handle keyboard input from user interaction
-   * @param {React.KeyboardEvent<HTMLElement>} event Keyboard input event
+   * Handle the button box keys when `useButtonInput` is enabled
+   * @param {React.KeyboardEvent<HTMLElement>} event the key press
    */
   const inputHandler = (event: React.KeyboardEvent<HTMLElement>) => {
-    // Disable keyboard input if not enabled in configuration
     if (!Configuration.manipulations.useButtonInput) return;
 
-    // Avoid holding the key down if no element focused
+    // Allow a held key only while a slider is focused
     if (!elementFocused && event.repeat) return;
     event.preventDefault();
 
     if (event.key.toString() === BINDINGS.NEXT || event.key.toString() === BINDINGS.PREVIOUS) {
       if (elementFocused) {
         if (selectedElementIndex === 0) {
-          // First slider, increase and decrease value within bounds when keys pressed
           if (event.key.toString() === BINDINGS.NEXT) {
             setFirstValue(firstValue + 1 <= 100 ? firstValue + 1 : 100);
           } else if (event.key.toString() === BINDINGS.PREVIOUS) {
@@ -81,7 +54,6 @@ const Inference: FC<Screens.Inference> = (props: Screens.Inference): ReactElemen
           }
           setFirstMoved(true);
         } else if (selectedElementIndex === 1) {
-          // Second slider, increase and decrease value within bounds when keys pressed
           if (event.key.toString() === BINDINGS.NEXT) {
             setSecondValue(secondValue + 1 <= 100 ? secondValue + 1 : 100);
           } else if (event.key.toString() === BINDINGS.PREVIOUS) {
@@ -98,10 +70,8 @@ const Inference: FC<Screens.Inference> = (props: Screens.Inference): ReactElemen
       }
     } else if (event.key.toString() === BINDINGS.SELECT) {
       if (selectedElementIndex !== 2) {
-        // Focus or unfocus sliders
         setElementFocused(!elementFocused);
       } else if (firstMoved && secondMoved) {
-        // Select the `Continue` button if permitted
         props.handler(firstValue, secondValue);
       }
     }
@@ -118,7 +88,6 @@ const Inference: FC<Screens.Inference> = (props: Screens.Inference): ReactElemen
         width={"xlarge"}
         animation={["fadeIn"]}
       >
-        {/* First question */}
         <Paragraph margin="small" size="large" fill>
           Please use the slider below to indicate the extent to which you believe your partner&apos;s decisions are
           driven by their desire to earn points in this game.
@@ -148,7 +117,6 @@ const Inference: FC<Screens.Inference> = (props: Screens.Inference): ReactElemen
           />
         </Box>
 
-        {/* Second question */}
         <Paragraph margin="small" size="large" fill>
           Please use the slider below to indicate the extent to which you believe your partner&apos;s decisions are
           driven by their desire to reduce your bonus in this game.
@@ -178,7 +146,6 @@ const Inference: FC<Screens.Inference> = (props: Screens.Inference): ReactElemen
           />
         </Box>
 
-        {/* Continue button */}
         <Box
           margin={"none"}
           pad={"none"}
@@ -198,7 +165,7 @@ const Inference: FC<Screens.Inference> = (props: Screens.Inference): ReactElemen
             primary
             color="button"
             label="Continue"
-            disabled={!firstMoved || !secondMoved} // Disabled until both sliders have been interacted with
+            disabled={!firstMoved || !secondMoved}
             icon={<LinkNext />}
             reverse
             onClick={() => {

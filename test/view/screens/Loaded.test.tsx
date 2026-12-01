@@ -1,15 +1,12 @@
 /**
- * @file 'Matched' screen tests
+ * @file Tests for the `Loaded` screen.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
-// React imports
 import React from "react";
 
-// Test utilities
 import { waitFor, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 
-// Custom render function
 import { render } from "test/utils/functions";
 
 // Wrapper component
@@ -19,7 +16,6 @@ import Wrapper from "src/view/components/Wrapper";
 import { Experiment } from "neurocog";
 jest.mock("neurocog");
 
-// Custom types
 import { RecursivePartial, Screens } from "types";
 
 // Setup the Experiment instances

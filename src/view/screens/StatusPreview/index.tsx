@@ -1,40 +1,25 @@
 /**
- * @file `StatusPreview` screen to show participants their partner's social standing.
- *
- * This screen displays the partner's social standing to participants
- * at the start of a game phase. Key features include:
- * - Partner social standing presentation
- * - Partner avatar presentation
- *
+ * @file `StatusPreview` screen, shown before a stage that displays social status. Shows the partner's avatar and the
+ * status bar for the participant and the partner.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
-// React import
 import React, { FC, ReactElement } from "react";
-
-// Grommet UI components
 import { Box, Button, Layer, Paragraph } from "grommet";
 import { LinkNext } from "grommet-icons";
 import Status from "src/view/components/Status";
 import Avatar from "boring-neutral-avatars";
-
-// Custom types
 import type { Screens } from "types";
-
-// Configuration
 import { Configuration } from "src/configuration";
 
 /**
- * @summary Generate a 'StatusPreview' screen containing a card with the partner avatar for the subsequent phase of the game
- * @param {FC} props Props object containing:
- *  - isPartnerHighStatus: {boolean} Whether the partner is in high status
- *  - handler: {function} Function to handle the continue button click
- * @return {ReactElement} 'StatusPreview' screen with partner avatar and success message
+ * Show the partner's avatar and status for the next stage
+ * @param {Screens.StatusPreview} props `nextPhase`, which selects the partner status values to use,
+ * `isPreviewPartnerHighStatus`, which selects the high or low value, and `handler`, called on Continue
+ * @return {ReactElement}
  */
 const StatusPreview: FC<Screens.StatusPreview> = (props: Screens.StatusPreview): ReactElement => {
-  // Get the current partner avatar and social standing
   const experiment = window.Experiment;
 
-  // Determine the partner status
   let partnerStatus = 0;
   if (props.nextPhase === "cyberball") {
     partnerStatus = props.isPreviewPartnerHighStatus
@@ -54,7 +39,6 @@ const StatusPreview: FC<Screens.StatusPreview> = (props: Screens.StatusPreview):
       : experiment.getState().get("partnerThreeLowStatus");
   }
 
-  // Get the updated partner avatar
   const partnerAvatar = Configuration.avatars.names.partner[experiment.getState().get("partnerAvatar")];
 
   return (

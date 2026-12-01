@@ -1,6 +1,7 @@
+/* Global styles, imported by the `Wrapper` component. Includes the jsPsych stylesheet. */
 @import "jspsych/css/jspsych.css";
 
-/* Grow behaviour for Option component */
+/* Enlarge the options of the 'Trial' screen on hover (not used with `useButtonInput`) */
 .grow {
   transition: all 0.2s ease-in-out;
 }
@@ -10,7 +11,8 @@
   cursor: pointer;
 }
 
-/* Size behaviour for IntentionsAvatar component */
+/* Avatars of the 'SelectAvatar' screen (`Character` component): enlarge on hover, and enlarge and
+   raise when selected */
 .selectable {
   transition: all 0.3s linear;
 }
@@ -23,7 +25,7 @@
   transform: scale(1.2) translateY(-20%);
 }
 
-/* Gorilla style overrides */
+/* Override the heading styles applied by Gorilla */
 h1,
 h2 {
   font-weight: bold;

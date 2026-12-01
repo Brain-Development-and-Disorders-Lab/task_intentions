@@ -1,12 +1,10 @@
 /**
- * @file 'Compute' class tests
+ * @file Tests for the `Compute` class, with WebR mocked.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
 
-// Import the Compute class
 import Compute from "src/classes/Compute";
 
-// Import configuration
 import { Configuration } from "src/configuration";
 
 // Mock WebR
@@ -119,8 +117,8 @@ describe("Compute", () => {
       compute = new Compute();
 
       expect(WebR).toHaveBeenCalledWith({
-        repoUrl: "http://localhost:8080/packages",
-        baseUrl: "http://localhost:8080/webr-0.4.2/",
+        repoUrl: new URL("packages", document.baseURI).href,
+        baseUrl: new URL("webr/", document.baseURI).href,
       });
       expect(compute.isReady()).toBe(false);
     });
@@ -211,8 +209,8 @@ describe("Compute", () => {
       await compute.setup();
     });
 
-    test("should submit with test responses successfully", async () => {
-      const result = await compute.submit([], true);
+    test("should submit with empty data successfully", async () => {
+      const result = await compute.submit([]);
 
       expect(mockWebRInstance.evalR).toHaveBeenCalledWith(expect.stringContaining("model_wrapper(fromJSON('["));
       expect(mockConsola.success).toHaveBeenCalledWith(expect.stringContaining("Compute complete after"));
@@ -238,7 +236,7 @@ describe("Compute", () => {
         { ID: "REAL_002", Trial: 2, ppt1: 6, par1: 6, ppt2: 7, par2: 7, Ac: 2, Phase: 1 },
       ];
 
-      const result = await compute.submit(realData, false);
+      const result = await compute.submit(realData);
 
       expect(mockWebRInstance.evalR).toHaveBeenCalledWith(
         expect.stringContaining('model_wrapper(fromJSON(\'[{"ID":"REAL_001"')
@@ -253,7 +251,7 @@ describe("Compute", () => {
       const error = new Error("R evaluation failed");
       mockWebRInstance.evalR.mockRejectedValueOnce(error);
 
-      await expect(compute.submit([], true)).rejects.toThrow("R evaluation failed");
+      await expect(compute.submit([])).rejects.toThrow("R evaluation failed");
     });
 
     test("should handle toJs conversion errors", async () => {
@@ -262,7 +260,7 @@ describe("Compute", () => {
         toJs: jest.fn().mockRejectedValue(error),
       });
 
-      await expect(compute.submit([], true)).rejects.toThrow("toJs conversion failed");
+      await expect(compute.submit([])).rejects.toThrow("toJs conversion failed");
     });
 
     test("should measure execution time correctly", async () => {
@@ -270,13 +268,13 @@ describe("Compute", () => {
         .mockReturnValueOnce(1000) // Start time
         .mockReturnValueOnce(2500); // End time
 
-      await compute.submit([], true);
+      await compute.submit([]);
 
       expect(mockConsola.success).toHaveBeenCalledWith("Compute complete after 1500ms");
     });
 
     test("should handle empty data array", async () => {
-      const result = await compute.submit([], false);
+      const result = await compute.submit([]);
 
       expect(mockWebRInstance.evalR).toHaveBeenCalledWith(expect.stringContaining("model_wrapper(fromJSON('[]'))"));
       expect(result).toBeDefined();
@@ -294,7 +292,7 @@ describe("Compute", () => {
         Phase: 1,
       }));
 
-      const result = await compute.submit(largeData, false);
+      const result = await compute.submit(largeData);
 
       expect(result).toBeDefined();
       expect(mockWebRInstance.evalR).toHaveBeenCalledWith(
@@ -310,7 +308,7 @@ describe("Compute", () => {
     });
 
     test("should parse response with valid data structure", async () => {
-      const result = await compute.submit([], true);
+      const result = await compute.submit([]);
 
       expect(result.participantParameters).toEqual([1.5, 2.3, 0.8, 1.2]);
       expect(result.partnerParameters).toEqual([10.5, -15.2]);
@@ -342,7 +340,7 @@ describe("Compute", () => {
       const originalEvalR = mockWebRInstance.evalR;
       mockWebRInstance.evalR = mockEvalR;
 
-      const result = await compute.submit([], true);
+      const result = await compute.submit([]);
 
       // Restore original mock
       mockWebRInstance.evalR = originalEvalR;
@@ -371,7 +369,7 @@ describe("Compute", () => {
         toJs: jest.fn().mockResolvedValue(emptyChoicesData),
       });
 
-      const result = await compute.submit([], true);
+      const result = await compute.submit([]);
 
       expect(result.partnerChoices).toEqual([]);
     });
@@ -387,7 +385,7 @@ describe("Compute", () => {
       // Simulate high-performance hardware with fast execution
       mockPerformance.now.mockReturnValueOnce(1000).mockReturnValueOnce(1050); // 50ms execution time
 
-      const result = await compute.submit([], true);
+      const result = await compute.submit([]);
 
       expect(mockConsola.success).toHaveBeenCalledWith("Compute complete after 50ms");
       expect(result).toBeDefined();
@@ -397,7 +395,7 @@ describe("Compute", () => {
       // Simulate low-performance hardware with slow execution
       mockPerformance.now.mockReturnValueOnce(1000).mockReturnValueOnce(10000); // 9 second execution time
 
-      const result = await compute.submit([], true);
+      const result = await compute.submit([]);
 
       expect(mockConsola.success).toHaveBeenCalledWith("Compute complete after 9000ms");
       expect(result).toBeDefined();
@@ -418,7 +416,7 @@ describe("Compute", () => {
         extraData: "x".repeat(1000),
       }));
 
-      const result = await compute.submit(memoryIntensiveData, false);
+      const result = await compute.submit(memoryIntensiveData);
 
       expect(result).toBeDefined();
       expect(mockWebRInstance.evalR).toHaveBeenCalledWith(
@@ -429,10 +427,7 @@ describe("Compute", () => {
     test("should handle concurrent requests", async () => {
       // Simulate multiple concurrent requests
       const promises = Array.from({ length: 5 }, (_, i) =>
-        compute.submit(
-          [{ ID: `CONCURRENT_${i}`, Trial: 1, ppt1: 5, par1: 7, ppt2: 8, par2: 6, Ac: 1, Phase: 1 }],
-          false
-        )
+        compute.submit([{ ID: `CONCURRENT_${i}`, Trial: 1, ppt1: 5, par1: 7, ppt2: 8, par2: 6, Ac: 1, Phase: 1 }])
       );
 
       const results = await Promise.all(promises);
@@ -454,7 +449,7 @@ describe("Compute", () => {
     });
 
     test("should handle undefined data", async () => {
-      const result = await compute.submit(undefined as unknown as unknown[], false);
+      const result = await compute.submit(undefined as unknown as unknown[]);
 
       expect(mockWebRInstance.evalR).toHaveBeenCalledWith(
         expect.stringContaining("model_wrapper(fromJSON('undefined'))")
@@ -463,14 +458,14 @@ describe("Compute", () => {
     });
 
     test("should handle null data", async () => {
-      const result = await compute.submit(null as unknown as unknown[], false);
+      const result = await compute.submit(null as unknown as unknown[]);
 
       expect(mockWebRInstance.evalR).toHaveBeenCalledWith(expect.stringContaining("model_wrapper(fromJSON('null'))"));
       expect(result).toBeDefined();
     });
 
     test("should handle non-array data", async () => {
-      const result = await compute.submit({ invalid: "data" } as unknown as unknown[], false);
+      const result = await compute.submit({ invalid: "data" } as unknown as unknown[]);
 
       expect(mockWebRInstance.evalR).toHaveBeenCalledWith(
         expect.stringContaining('model_wrapper(fromJSON(\'{"invalid":"data"}\'))')
@@ -484,7 +479,7 @@ describe("Compute", () => {
         { Trial: 2, ppt1: 5, par1: 7, ppt2: 8, par2: 6, Ac: 1, Phase: 1 }, // Missing ID
       ];
 
-      const result = await compute.submit(incompleteData, false);
+      const result = await compute.submit(incompleteData);
 
       expect(result).toBeDefined();
       expect(mockWebRInstance.evalR).toHaveBeenCalledWith(
@@ -498,7 +493,7 @@ describe("Compute", () => {
       // Mock WebR to throw an error when not initialized
       mockWebRInstance.evalR.mockRejectedValueOnce(new Error("WebR not initialized"));
 
-      await expect(uninitializedCompute.submit([], true)).rejects.toThrow("WebR not initialized");
+      await expect(uninitializedCompute.submit([])).rejects.toThrow("WebR not initialized");
     });
 
     test("should handle invalid JSON in R response", async () => {
@@ -514,7 +509,7 @@ describe("Compute", () => {
         toJs: jest.fn().mockResolvedValue(invalidJsonData),
       });
 
-      await expect(compute.submit([], true)).rejects.toThrow();
+      await expect(compute.submit([])).rejects.toThrow();
     });
   });
 
@@ -557,7 +552,7 @@ describe("Compute", () => {
       expect(compute.isReady()).toBe(true);
 
       // Submit with test data
-      const result = await compute.submit([], true);
+      const result = await compute.submit([]);
 
       // Verify result structure
       expect(result).toHaveProperty("participantParameters");
@@ -579,7 +574,7 @@ describe("Compute", () => {
       expect(compute.isReady()).toBe(true);
 
       // Should still work after multiple setups
-      const result = await compute.submit([], true);
+      const result = await compute.submit([]);
       expect(result).toBeDefined();
     });
 
@@ -588,7 +583,7 @@ describe("Compute", () => {
       await compute.setup();
 
       const submissions = Array.from({ length: 10 }, (_, i) =>
-        compute.submit([{ ID: `RAPID_${i}`, Trial: 1, ppt1: 5, par1: 7, ppt2: 8, par2: 6, Ac: 1, Phase: 1 }], false)
+        compute.submit([{ ID: `RAPID_${i}`, Trial: 1, ppt1: 5, par1: 7, ppt2: 8, par2: 6, Ac: 1, Phase: 1 }])
       );
 
       const results = await Promise.all(submissions);

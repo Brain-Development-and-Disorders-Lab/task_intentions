@@ -1,48 +1,24 @@
 /**
- * @file `ScreenPropFactory` class for screen property management.
- *
- * This factory class generates and manages props for all experiment screens,
- * ensuring consistent property initialization and type safety. Key features include:
- * - Screen-specific prop generation methods
- * - Type-safe property validation
- * - Centralized prop management
- * - Integration with experiment state
- *
+ * @file `ScreenPropFactory` class, which creates the props of the screen shown by a trial and
+ * connects the screen to the trial's `Handler`.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
-// Custom types
-import type { Display, Factory, IntentionsNode, ScreenProps } from "types";
-
-// Declare jsPsych
-declare const jsPsych: any;
-
-// Logging library
+import type { Factory, IntentionsNode, ScreenProps } from "types";
 import consola from "consola";
-
-// Utility function
-import { calculatePoints } from "src/util";
-
-// Configuration
 import { Configuration } from "src/configuration";
-
-// Handlers
 import Handler from "src/classes/Handler";
 
 /**
- * @summary Factory pattern to generate props for screens
+ * Creates the props of the screen shown by a trial
  */
 class ScreenPropFactory implements Factory {
-  // jsPsych trial data
   private trial: IntentionsNode;
-
-  // Callback function from 'Handler' class
   private handler: Handler;
 
   /**
-   * Default constructor
-   * @param {IntentionsNode} trial jsPsych trial data
-   * @param {Handler} handler callback function from 'Handler' class
-   * @constructor
+   * Create a factory for one trial
+   * @param {IntentionsNode} trial parameters of the trial
+   * @param {Handler} handler handlers of the trial
    */
   constructor(trial: IntentionsNode, handler: Handler) {
     this.trial = trial;
@@ -50,8 +26,9 @@ class ScreenPropFactory implements Factory {
   }
 
   /**
-   * Generate props
-   * @return {any} props
+   * Create the props for the trial's screen. If `duration` is greater than 0, `View` calls
+   * `callback` after `duration` ms; otherwise the screen ends the trial through its `handler`.
+   * @return {ScreenProps} the screen props, timeout duration in ms, and timeout callback
    */
   public generate(): ScreenProps {
     const returned = {
@@ -62,31 +39,18 @@ class ScreenPropFactory implements Factory {
       },
     };
 
-    // Sum the points from the previous trials
-    const participantPoints = calculatePoints(this.trial.display, "playerPoints_selected");
-    const partnerPoints = calculatePoints(this.trial.display, "partnerPoints_selected");
-
-    // Get the prior phase, checking first that there was a prior trial
-    let postPhase: Display = "playerChoice";
-    if (jsPsych.data.get().last().values().length > 0) {
-      postPhase = jsPsych.data.get().last().values()[0].display;
-    }
-
     switch (this.trial.display) {
-      // Phase 1, 2, and 3 trials
+      // Trials of the three stages, and their practice trials
       case "playerChoice":
       case "playerChoicePractice":
       case "playerGuess":
       case "playerGuessPractice":
       case "playerChoice2": {
-        // Setup the props
         returned.props = {
           trial_number: this.trial.trial_number,
           display: this.trial.display,
           isPractice: this.trial.isPractice,
           spotlight: this.trial.spotlight,
-          participantPoints: participantPoints,
-          partnerPoints: partnerPoints,
           options: {
             one: {
               participant: this.trial.optionOneParticipant,
@@ -103,13 +67,11 @@ class ScreenPropFactory implements Factory {
         break;
       }
 
-      // Loaded screen
       case "loaded":
         if (this.trial.state === "social") {
-          // Indefinite duration for "social" loading completion
+          // Shows the participant's status until they press "Continue"
           returned.duration = 0;
 
-          // Setup the props
           returned.props = {
             trial_number: this.trial.trial_number,
             display: this.trial.display,
@@ -118,11 +80,8 @@ class ScreenPropFactory implements Factory {
           };
         } else {
           returned.duration = 2000;
-
-          // Set the timeout callback function
           returned.callback = this.handler.callback.bind(this.handler);
 
-          // Setup the props
           returned.props = {
             trial_number: this.trial.trial_number,
             display: this.trial.display,
@@ -132,7 +91,6 @@ class ScreenPropFactory implements Factory {
         break;
 
       case "statusPreview":
-        // Setup the props
         returned.props = {
           trial_number: this.trial.trial_number,
           display: this.trial.display,
@@ -142,35 +100,30 @@ class ScreenPropFactory implements Factory {
         };
         break;
 
-      // Loading screen
       case "loading":
         if (this.trial.state === "social") {
-          // 1-4 second timeout for "social" state
+          // 2-5 s
           returned.duration = 1000 + (1 + Math.random() * 3) * 1000;
         } else if (!this.trial.runComputeSetup && !this.trial.runComputeOperation) {
-          // 10-15 second timeout for all non-compute states
+          // 11-16 s
           returned.duration = 10000 + (1 + Math.random() * 5) * 1000;
         } else {
+          // The 'Loading' screen ends the trial when the WebR setup or model run finishes
           returned.duration = 0;
         }
-
-        // Set the timeout callback function
         returned.callback = this.handler.callback.bind(this.handler);
 
-        // Setup the props
         returned.props = {
           trial_number: this.trial.trial_number,
           display: this.trial.display,
-          state: this.trial.state || "default", // Default to "default" type if not specified
+          state: this.trial.state || "default",
           runComputeSetup: this.trial.runComputeSetup,
           runComputeOperation: this.trial.runComputeOperation,
           handler: this.handler.loading.bind(this.handler),
         };
         break;
 
-      // Selection screen
       case "selection":
-        // Setup the props
         returned.props = {
           trial_number: this.trial.trial_number,
           display: this.trial.display,
@@ -178,9 +131,7 @@ class ScreenPropFactory implements Factory {
         };
         break;
 
-      // Inference screen
       case "inference":
-        // Setup the props
         returned.props = {
           trial_number: this.trial.trial_number,
           display: this.trial.display,
@@ -188,9 +139,7 @@ class ScreenPropFactory implements Factory {
         };
         break;
 
-      // Agency screen
       case "agency":
-        // Setup the props
         returned.props = {
           trial_number: this.trial.trial_number,
           display: this.trial.display,
@@ -198,9 +147,7 @@ class ScreenPropFactory implements Factory {
         };
         break;
 
-      // Classification screen
       case "classification":
-        // Setup the props
         returned.props = {
           trial_number: this.trial.trial_number,
           display: this.trial.display,
@@ -208,9 +155,7 @@ class ScreenPropFactory implements Factory {
         };
         break;
 
-      // Status screen
       case "status":
-        // Setup the props
         returned.props = {
           trial_number: this.trial.trial_number,
           display: this.trial.display,
@@ -218,9 +163,7 @@ class ScreenPropFactory implements Factory {
         };
         break;
 
-      // DASS screen
       case "dass":
-        // Setup the props
         returned.props = {
           trial_number: this.trial.trial_number,
           display: this.trial.display,
@@ -229,9 +172,7 @@ class ScreenPropFactory implements Factory {
         };
         break;
 
-      // Screentime screen
       case "screentime":
-        // Setup the props
         returned.props = {
           trial_number: this.trial.trial_number,
           display: this.trial.display,
@@ -239,9 +180,7 @@ class ScreenPropFactory implements Factory {
         };
         break;
 
-      // Demographics screen
       case "demographics":
-        // Setup the props
         returned.props = {
           trial_number: this.trial.trial_number,
           display: this.trial.display,
@@ -250,33 +189,24 @@ class ScreenPropFactory implements Factory {
         };
         break;
 
-      // Summary screen
       case "summary":
-        // Setup the props
         returned.props = {
           trial_number: this.trial.trial_number,
           display: this.trial.display,
-          postPhase: postPhase,
           handler: this.handler.callback.bind(this.handler),
         };
         break;
 
-      // End screen
       case "end":
-        // Set the timeout duration
         returned.duration = 5000;
-
-        // Set the timeout callback function
         returned.callback = this.handler.callback.bind(this.handler);
 
-        // Setup the props
         returned.props = {
           trial_number: this.trial.trial_number,
           display: this.trial.display,
         };
         break;
 
-      // Waiting screen
       case "waiting":
         returned.props = {
           trial_number: this.trial.trial_number,
@@ -286,7 +216,6 @@ class ScreenPropFactory implements Factory {
         };
         break;
 
-      // Cyberball screen
       case "cyberball":
         returned.props = {
           trial_number: this.trial.trial_number,
@@ -298,7 +227,6 @@ class ScreenPropFactory implements Factory {
         };
         break;
 
-      // Resources screen
       case "resources":
         returned.props = {
           trial_number: this.trial.trial_number,
@@ -307,9 +235,8 @@ class ScreenPropFactory implements Factory {
         };
         break;
 
-      // Default error state
+      // Unknown display: skip the trial
       default:
-        // Log an error message and finish the trial
         consola.error(`Unknown trial stage '${this.trial.display}'`);
         this.handler.callback();
         break;

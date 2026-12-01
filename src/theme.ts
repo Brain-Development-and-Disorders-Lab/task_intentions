@@ -1,10 +1,8 @@
 /**
- * @file Theming file used to specify styling for Grommet React elements.
- * Referenced primarily in the `ThemeContext.Extend` component.
+ * @file Grommet theme extension applied to every screen by the `Wrapper` component.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
 
-// Theme object
 export const Theme = {
   global: {
     colors: {
@@ -12,17 +10,21 @@ export const Theme = {
         dark: "#CBF3F0",
         light: "#2EC4B6",
       },
-      correct: "#00C781", // Green
-      incorrect: "#FF4040", // Red
-      avatarBackground: "#89C2D9", // Avatar card background
-      optionBackground: "#2A6F97", // Option component background
-      button: "#01497C", // Continue button
-      pointsIconBackground: "#FFDB33", // Coins
-      map: "#E7F2F7", // Map dots
+      // Background of the selected option after a correct or incorrect guess
+      correct: "#00C781",
+      incorrect: "#FF4040",
+      avatarBackground: "#89C2D9",
+      optionBackground: "#2A6F97",
+      button: "#01497C",
+      // Points icon
+      pointsIconBackground: "#FFDB33",
+      // World map shown behind the loading and waiting screens
+      map: "#E7F2F7",
       border: {
         dark: "#444444",
         light: "#CCCCCC",
       },
+      // Outline of the selected element when `useButtonInput` is enabled
       selectedElement: "lightgray",
     },
     focus: {
@@ -37,11 +39,6 @@ export const Theme = {
     },
     thumb: {
       color: "#06D6A0",
-    },
-  },
-  tip: {
-    drop: {
-      margin: "small",
     },
   },
   select: {

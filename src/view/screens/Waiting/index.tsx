@@ -1,28 +1,25 @@
 /**
- * @file `Waiting` screen for pre-phase pauses (facilitator or MRI trigger).
- *
- * This screen visually matches the Matching screen, but displays configurable text
- * and waits for a specific keypress to continue. Used before each phase.
- *
+ * @file `Waiting` screen, shown before each stage when `useButtonInput` is enabled. In `facilitator` mode it waits for
+ * the `CONTINUE` key, and in `mri` mode for the MRI `SIGNAL` key.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
-// React imports
 import React, { FC, ReactElement, useEffect } from "react";
-
-// Grommet UI
 import { Box, Heading, Layer, WorldMap, Paragraph } from "grommet";
-
-// Custom types
 import type { Screens } from "types";
-
-// Utility functions
 import consola from "consola";
-
-// Keyboard bindings
 import { BINDINGS } from "src/bindings";
 
+/**
+ * Show a waiting message until the key for the mode is pressed
+ * @param {Screens.Waiting} props `mode`, `facilitator` or `mri`, and `handler`, called when the key is pressed
+ * @return {ReactElement}
+ */
 const Waiting: FC<Screens.Waiting> = (props: Screens.Waiting): ReactElement => {
   useEffect(() => {
+    /**
+     * Call the handler when the key for the mode is pressed
+     * @param {KeyboardEvent} event the key press
+     */
     const keyListener = (event: KeyboardEvent) => {
       if (props.mode === "facilitator" && event.key === BINDINGS.CONTINUE) {
         consola.info("Facilitator trigger detected");

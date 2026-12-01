@@ -1,16 +1,13 @@
 /**
- * @file 'Card' component tests
+ * @file Tests for the `Card` component.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
 
-// Test utilities
 import { waitFor, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 
-// React
 import React from "react";
 
-// Custom render function
 import { render } from "test/utils/functions";
 
 // Card component

@@ -1,71 +1,47 @@
 /**
- * @file `Agency` screen for collecting agency ratings.
- *
- * This screen presents participants with agency-related questions and
- * a continuous response slider. Key features include:
- * - Agency question presentation
- * - Interactive slider for response input
- * - Response validation before proceeding
- * - Integration with experiment data collection
- *
+ * @file `Agency` questionnaire screen. Asks how much the participant believed the partners were real, on a 0-100
+ * slider, and passes the value to `Handler.agency`.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
-// React import
 import React, { FC, ReactElement, useState } from "react";
-
-// Grommet UI components
 import { Box, Button, Keyboard, Paragraph } from "grommet";
 import { LinkNext } from "grommet-icons";
-
-// Custom components
 import Slider from "src/view/components/Slider";
-
-// Custom types
 import type { Screens } from "types";
-
-// Experiment configuration
 import { Configuration } from "src/configuration";
-
-// Keyboard input bindings
 import { BINDINGS } from "src/bindings";
 
-// Constants
-const SLIDER_DEFAULT = 50; // Sets the 'thumb' to the middle of the slider
+const SLIDER_DEFAULT = 50;
 
 /**
- * @summary Generate an 'Agency' screen component containing a slider and question that requires participant response
- * @param {Screens.Agency} props Component props containing:
- *  - question: {string} The question text to display
- *  - leftLabel: {string} Label for the left side of the slider
- *  - rightLabel: {string} Label for the right side of the slider
- *  - onContinue: {() => void} Callback function when participant continues
- * @return {ReactElement} 'Agency' screen with interactive slider and question
+ * Show the question and slider. Continue is enabled once the slider has been moved.
+ *
+ * With `useButtonInput`, `selectedElementIndex` is the highlighted element (0: slider, 1: Continue). `SELECT` on the
+ * slider toggles `elementFocused`. While focused, `PREVIOUS` and `NEXT` change the value by 1; otherwise they move the
+ * highlight.
+ * @param {Screens.Agency} props `handler`, called with the slider value
+ * @return {ReactElement}
  */
 const Agency: FC<Screens.Agency> = (props: Screens.Agency): ReactElement => {
-  // Slider states, monitor if they have been interacted with
-  // Top slider
   const [sliderMoved, setSliderMoved] = useState(false);
   const [sliderValue, setSliderValue] = useState(SLIDER_DEFAULT);
 
-  // Selected UI element (used for alternate input)
   const [selectedElementIndex, setSelectedElementIndex] = useState(0);
   const [elementFocused, setElementFocused] = useState(false);
 
   /**
-   * Handle keyboard input from user interaction
-   * @param {React.KeyboardEvent<HTMLElement>} event Keyboard input event
+   * Handle the button box keys when `useButtonInput` is enabled
+   * @param {React.KeyboardEvent<HTMLElement>} event the key press
    */
   const inputHandler = (event: React.KeyboardEvent<HTMLElement>) => {
-    // Disable keyboard input if not enabled in configuration
     if (!Configuration.manipulations.useButtonInput) return;
 
-    // Avoid holding the key down if no element focused
+    // Allow a held key only while the slider is focused
     if (!elementFocused && event.repeat) return;
     event.preventDefault();
 
     if (event.key.toString() === BINDINGS.NEXT || event.key.toString() === BINDINGS.PREVIOUS) {
       if (elementFocused && selectedElementIndex === 0) {
-        // First slider, increase and decrease value within bounds when keys pressed
         if (event.key.toString() === BINDINGS.NEXT) {
           setSliderValue(sliderValue + 1 <= 100 ? sliderValue + 1 : 100);
         } else if (event.key.toString() === BINDINGS.PREVIOUS) {
@@ -81,10 +57,8 @@ const Agency: FC<Screens.Agency> = (props: Screens.Agency): ReactElement => {
       }
     } else if (event.key.toString() === BINDINGS.SELECT) {
       if (selectedElementIndex !== 1) {
-        // Focus or unfocus sliders
         setElementFocused(!elementFocused);
       } else if (sliderMoved) {
-        // Select the `Continue` button if permitted
         props.handler(sliderValue);
       }
     }
@@ -150,7 +124,7 @@ const Agency: FC<Screens.Agency> = (props: Screens.Agency): ReactElement => {
             primary
             color="button"
             label="Continue"
-            disabled={!sliderMoved} // Disabled until slider has been interacted with
+            disabled={!sliderMoved}
             icon={<LinkNext />}
             reverse
             onClick={() => {
