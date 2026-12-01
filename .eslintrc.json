@@ -27,7 +27,7 @@
   },
   "overrides": [
     {
-      "files": ["electron/*.js"],
+      "files": ["electron/*.js", "webpack.config.js"],
       "rules": { "@typescript-eslint/no-var-requires": "off" }
     }
   ],

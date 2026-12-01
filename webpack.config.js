@@ -1,19 +1,29 @@
+/**
+ * @file Webpack configuration, used by `pnpm start` (`--mode development`) and the `pnpm build:*`
+ * commands (`--mode production`). The mode also sets `process.env.NODE_ENV`.
+ */
 const path = require("path");
+const CopyPlugin = require("copy-webpack-plugin");
 const HtmlWebpackPlugin = require("html-webpack-plugin");
 
 module.exports = {
-  entry: {
-    index: "./src/index.tsx",
-  },
+  entry: "./src/index.tsx",
+  target: ["web", "es5"],
+  devtool: "inline-source-map",
   plugins: [
-    new HtmlWebpackPlugin({
-      title: "Intentions Game",
+    new HtmlWebpackPlugin({ title: "Intentions Game" }),
+    // WebR runtime and R packages, loaded by `src/classes/Compute.ts` at runtime
+    new CopyPlugin({
+      patterns: [
+        { from: "data/webr-0.4.2", to: "webr-0.4.2/" },
+        { from: "data/packages", to: "packages/" },
+      ],
     }),
   ],
   module: {
     rules: [
       {
-        test: /\.(ts|tsx)$/,
+        test: /\.tsx?$/,
         use: {
           loader: "babel-loader",
           options: {
@@ -28,18 +38,6 @@ module.exports = {
       {
         test: /\.css$/i,
         use: ["style-loader", "css-loader"],
-      },
-      {
-        test: /\.html$/,
-        loader: "html-loader",
-      },
-      {
-        test: /\.(png|svg|jpg|jpeg|gif)$/i,
-        type: "asset/resource",
-      },
-      {
-        test: /\.(woff|woff2|eot|ttf|otf)$/i,
-        type: "asset/resource",
       },
       {
         test: /\.csv$/,

@@ -7,9 +7,9 @@
   "types": "types/index.d.ts",
   "scripts": {
     "clean": "gulp clean",
-    "start": "webpack serve --config webpack.dev.js",
+    "start": "webpack serve --mode development",
     "start:electron": "pnpm build:gorilla && electron .",
-    "build:gorilla": "webpack --config webpack.prod.js",
+    "build:gorilla": "webpack --mode production",
     "build:macos": "pnpm build:gorilla && electron-builder --mac",
     "build:windows": "pnpm build:gorilla && electron-builder --win",
     "lint:check": "prettier --check . && eslint .",
@@ -101,7 +101,6 @@
     "webpack": "^5.105.4",
     "webpack-cli": "^7.0.2",
     "webpack-dev-server": "^5.2.3",
-    "webpack-merge": "^6.0.1",
     "webpack-obfuscator": "^3.5.1"
   },
   "dependencies": {
