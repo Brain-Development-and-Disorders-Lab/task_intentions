@@ -2,7 +2,7 @@
   "manipulations": {
     "partner": "default",
     "requireID": false,
-    "useButtonInput": true,
+    "useButtonInput": false,
     "useOfflinePackages": true,
     "enableSocialStatusQuestionnaire": false,
     "enableEndingQuestionnaires": false,

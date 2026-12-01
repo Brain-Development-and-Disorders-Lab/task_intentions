@@ -42,8 +42,6 @@ const Cyberball: FC<Screens.Cyberball> = (props: Screens.Cyberball): ReactElemen
     tossCount: 0,
     participantTossCount: 0,
     participantCatchCount: 0,
-    partnerATossCount: 0,
-    partnerBTossCount: 0,
   });
 
   // Animation state
@@ -78,14 +76,8 @@ const Cyberball: FC<Screens.Cyberball> = (props: Screens.Cyberball): ReactElemen
       ...Configuration.cyberball.positions.participant,
       avatar: participantAvatarIndex,
     },
-    partnerA: {
-      ...Configuration.cyberball.positions.partnerA,
-      avatar: 0,
-    },
-    partnerB: {
-      ...Configuration.cyberball.positions.partnerB,
-      avatar: 1,
-    },
+    partnerA: Configuration.cyberball.positions.partnerA,
+    partnerB: Configuration.cyberball.positions.partnerB,
   };
 
   /**
@@ -102,10 +94,6 @@ const Cyberball: FC<Screens.Cyberball> = (props: Screens.Cyberball): ReactElemen
     // Update toss counts
     if (sender === "participant") {
       gameState.current.participantTossCount = gameState.current.participantTossCount + 1;
-    } else if (sender === "partnerA") {
-      gameState.current.partnerATossCount = gameState.current.partnerATossCount + 1;
-    } else {
-      gameState.current.partnerBTossCount = gameState.current.partnerBTossCount + 1;
     }
 
     // Update catch counts

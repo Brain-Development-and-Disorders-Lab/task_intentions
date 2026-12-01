@@ -36,16 +36,8 @@ import Handler from "src/classes/Handler";
 // Utility functions
 import { saveToLocalStorage, setCompleted } from "src/util";
 
-jsPsych.plugins[Configuration.studyName] = (() => {
-  const plugin = {
-    info: {},
-    trial: (_displayElement: HTMLElement, _trial: IntentionsNode) => {
-      // Should raise an error
-      consola.error(`Not implemented.`);
-    },
-  };
-
-  plugin.info = {
+jsPsych.plugins[Configuration.studyName] = {
+  info: {
     name: Configuration.studyName,
     parameters: {
       optionOneParticipant: {
@@ -119,9 +111,9 @@ jsPsych.plugins[Configuration.studyName] = (() => {
         description: "Used exclusively in the 'Matching' screen",
       },
     },
-  };
+  },
 
-  plugin.trial = (displayElement: HTMLElement, trial: IntentionsNode) => {
+  trial: (displayElement: HTMLElement, trial: IntentionsNode) => {
     // Get the global 'Experiment' instance
     const experiment = window.Experiment;
 
@@ -183,32 +175,10 @@ jsPsych.plugins[Configuration.studyName] = (() => {
       questionnaireResponsesDemographicsSocialMediaPlatforms: "",
     };
 
-    // Disable keyboard input beforehand
-    document.addEventListener("keydown", () => {
-      return false;
-    });
-
     if (Configuration.manipulations.requireID) {
-      // Determine the ID of the participant
-      const inputData = jsPsych.data
-        .get()
-        .filter({
-          trial_type: "survey-html-form",
-        })
-        .values()[0].response.participantID;
-
-      const validInputID = inputData.length === 8 && /[0-9]{8}/.test(inputData);
-
-      if (validInputID) {
-        // Check first if a participant ID has been specified
-        const givenID = jsPsych.data
-          .get()
-          .filter({
-            trial_type: "survey-html-form",
-          })
-          .values()[0].response?.participantID;
-
-        // Update the participant ID
+      // Use the participant ID entered at the start, if valid
+      const givenID = jsPsych.data.get().filter({ trial_type: "survey-html-form" }).values()[0].response.participantID;
+      if (givenID.length === 8 && /[0-9]{8}/.test(givenID)) {
         consola.debug("Using given ID:", givenID);
         experiment.getState().set("participantID", givenID);
       }
@@ -248,22 +218,14 @@ jsPsych.plugins[Configuration.studyName] = (() => {
       // Reset the React-based trials
       view.unmount();
 
-      // Re-enable keyboard actions
-      document.removeEventListener("keydown", () => {
-        return false;
-      });
+      if (trial.display === "end") {
+        // Add the signal timestamps to the final dataframe
+        dataframe.signalTimestamps = experiment.getState().get("signalTimestamps");
+      }
 
       // Save the dataframe to local storage
       saveToLocalStorage(experiment.getState().get("experimentID"), dataframe);
-
       if (trial.display === "end") {
-        // Add the signal timestamps to the dataframe
-        dataframe.signalTimestamps = experiment.getState().get("signalTimestamps");
-
-        // Update the saved dataframe in local storage
-        saveToLocalStorage(experiment.getState().get("experimentID"), dataframe);
-
-        // Toggle the completed flag in the local storage object
         setCompleted(experiment.getState().get("experimentID"), true);
       }
 
@@ -279,7 +241,5 @@ jsPsych.plugins[Configuration.studyName] = (() => {
 
     // Display the view
     view.display(trial.display, displayProps);
-  };
-
-  return plugin;
-})();
+  },
+};

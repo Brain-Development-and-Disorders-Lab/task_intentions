@@ -30,9 +30,6 @@ import { randomUniform } from "d3-random";
 // Experiment configuration
 import { Configuration } from "src/configuration";
 
-// Feature flags
-import { Flags } from "src/flags";
-
 // Declare jsPsych
 declare const jsPsych: any;
 
@@ -162,7 +159,7 @@ export const initializeLocalStorage = (id: string): void => {
       consola.warn("Previous experiment was not completed");
 
       // If the user has not disabled the prompt, show it
-      if (Flags.isEnabled("enablePreviousExperimentPrompt")) {
+      if (Configuration.features.enablePreviousExperimentPrompt) {
         const confirm = window.confirm(
           "The previous experiment was not completed. Click OK to download the data from the previous experiment, or click Cancel to discard the data and continue."
         );

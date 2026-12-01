@@ -11,16 +11,10 @@
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
 // Custom types
-import type { Display, Factory, IntentionsNode, ScreenProps } from "types";
-
-// Declare jsPsych
-declare const jsPsych: any;
+import type { Factory, IntentionsNode, ScreenProps } from "types";
 
 // Logging library
 import consola from "consola";
-
-// Utility function
-import { calculatePoints } from "src/util";
 
 // Configuration
 import { Configuration } from "src/configuration";
@@ -62,16 +56,6 @@ class ScreenPropFactory implements Factory {
       },
     };
 
-    // Sum the points from the previous trials
-    const participantPoints = calculatePoints(this.trial.display, "playerPoints_selected");
-    const partnerPoints = calculatePoints(this.trial.display, "partnerPoints_selected");
-
-    // Get the prior phase, checking first that there was a prior trial
-    let postPhase: Display = "playerChoice";
-    if (jsPsych.data.get().last().values().length > 0) {
-      postPhase = jsPsych.data.get().last().values()[0].display;
-    }
-
     switch (this.trial.display) {
       // Phase 1, 2, and 3 trials
       case "playerChoice":
@@ -85,8 +69,6 @@ class ScreenPropFactory implements Factory {
           display: this.trial.display,
           isPractice: this.trial.isPractice,
           spotlight: this.trial.spotlight,
-          participantPoints: participantPoints,
-          partnerPoints: partnerPoints,
           options: {
             one: {
               participant: this.trial.optionOneParticipant,
@@ -256,7 +238,6 @@ class ScreenPropFactory implements Factory {
         returned.props = {
           trial_number: this.trial.trial_number,
           display: this.trial.display,
-          postPhase: postPhase,
           handler: this.handler.callback.bind(this.handler),
         };
         break;

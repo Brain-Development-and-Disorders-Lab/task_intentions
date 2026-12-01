@@ -23,7 +23,7 @@ export const Configuration = {
   manipulations: {
     partner: "default",
     requireID: false,
-    useButtonInput: true,
+    useButtonInput: false,
     useOfflinePackages: true,
 
     // Questionnaire features
@@ -47,38 +47,12 @@ export const Configuration = {
     cyberballIsPartnerHighStatus: true,
   },
 
-  // Feature flags, configure these before building for deployment
+  // Features, set when building and changeable in the Electron `config.json`
   features: {
-    // UI/UX Features
+    // Show feedback after each practice trial
     enableTutorialOverlay: true,
-    enableConfetti: true,
-    enableTextTransitions: true,
-    enableAvatarSelection: true,
-    enableProgressIndicators: true,
+    // Offer to download the data of an incomplete previous run, saved in local storage
     enablePreviousExperimentPrompt: false,
-    enableStatusDisplay: false,
-
-    // Questionnaire Features
-    enableInferenceQuestions: true,
-    enableClassificationQuestions: true,
-    enableAgencyQuestions: true,
-    enableQuestionnaireStatus: false,
-    enableQuestionnaireDASS: false,
-    enableQuestionnaireScreentime: false,
-    enableQuestionnaireDemographics: false,
-
-    // Experiment Features
-    enablePracticeTrials: true,
-    enableAttentionChecks: true,
-    enablePartnerMatching: true,
-
-    // Data Collection Features
-    enableLocalStorage: true,
-    enableSignalTimestamps: true,
-    enableDetailedLogging: process.env.NODE_ENV === "development",
-
-    // Performance Features
-    enableOfflinePackages: true,
     enableFullscreen: process.env.NODE_ENV !== "development",
   },
 
@@ -176,6 +150,15 @@ export const Configuration = {
     // Layout spacing
     partnerMargin: 20,
     participantBottomMargin: 80,
+
+    // Probabilities of the partners throwing the ball to the participant
+    probabilities: {
+      inclusion: 0.5,
+      exclusion: {
+        partnerA: 0.0,
+        partnerB: 0.1,
+      },
+    },
   },
 
   // Status display configuration

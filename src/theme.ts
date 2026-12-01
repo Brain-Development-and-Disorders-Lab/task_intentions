@@ -39,11 +39,6 @@ export const Theme = {
       color: "#06D6A0",
     },
   },
-  tip: {
-    drop: {
-      margin: "small",
-    },
-  },
   select: {
     icons: {
       color: "button",

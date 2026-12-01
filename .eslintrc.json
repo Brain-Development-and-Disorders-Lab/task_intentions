@@ -27,7 +27,7 @@
   },
   "overrides": [
     {
-      "files": ["electron/*.js", "webpack.config.js"],
+      "files": ["electron/*.js", "*.config.js", "jest.environment.js"],
       "rules": { "@typescript-eslint/no-var-requires": "off" }
     }
   ],
@@ -36,5 +36,5 @@
       "version": "detect"
     }
   },
-  "ignorePatterns": ["data/", ".github/", "dist/", "build/", "node_modules/", "*.log"]
+  "ignorePatterns": ["data/", ".github/", "dist/", "release/", "node_modules/"]
 }

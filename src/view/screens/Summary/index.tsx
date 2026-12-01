@@ -13,9 +13,6 @@
 // React import
 import React, { FC, ReactElement, useState } from "react";
 
-// Logging library
-import consola from "consola";
-
 // Grommet UI components
 import { Box, Button, Heading, Keyboard, Layer, WorldMap } from "grommet";
 import { LinkNext } from "grommet-icons";
@@ -43,13 +40,10 @@ import { BINDINGS } from "src/bindings";
  * @summary Generate a 'Summary' screen presenting two cards - one showing the participant's avatar and points,
  * and one showing their partner's avatar and points. Displays total points accumulated across all game phases.
  * @param {Screens.Summary} props Component props containing:
- *  - postPhase: {string} The phase to calculate points from
  *  - handler: {() => void} Callback function when participant continues
  * @return {ReactElement} 'Summary' screen with avatar cards, point totals, and continue button
  */
 const Summary: FC<Screens.Summary> = (props: Screens.Summary): ReactElement => {
-  consola.debug(`Summary screen for '${props.postPhase}'`);
-
   // Get the participant's and the partner's avatars
   const experiment = window.Experiment;
   const participantAvatar: number = experiment.getState().get("participantAvatar");

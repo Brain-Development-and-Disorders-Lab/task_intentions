@@ -38,9 +38,6 @@ import { Theme } from "src/theme";
 // Configuration
 import { Configuration } from "src/configuration";
 
-// Feature flags
-import { Flags } from "src/flags";
-
 // Keyboard bindings
 import { BINDINGS } from "src/bindings";
 
@@ -190,8 +187,8 @@ const Trial: FC<Screens.Trial> = (props: Screens.Trial): ReactElement => {
   // Initialize participant and partner statuses
   const participantStatus = experiment.getState().get("participantDefaultStatus"); // Default for all trials
   let partnerStatus = experiment.getState().get("partnerCyberballLowStatus"); // Default to the Cyberball low status
-  if (Flags.isEnabled("enableStatusDisplay") && !props.isPractice) {
-    // If status display is enabled, interpret and apply the manipulations
+  if (!props.isPractice) {
+    // Apply the status manipulations for this stage
     if (props.display === "playerChoice") {
       // Phase One: If `isHighStatusPhaseOne` is true, then the participant is low status and the partner is high status
       partnerStatus = Configuration.manipulations.isPartnerHighStatusPhaseOne
@@ -286,7 +283,7 @@ const Trial: FC<Screens.Trial> = (props: Screens.Trial): ReactElement => {
         setCorrectCount(correctCountInitial);
       }
 
-      if (!props.isPractice || !Flags.isEnabled("enableTutorialOverlay")) {
+      if (!props.isPractice || !Configuration.features.enableTutorialOverlay) {
         // Begin the transition to the next trial
         setTransitionActive(true);
       } else {
@@ -573,84 +570,80 @@ const Trial: FC<Screens.Trial> = (props: Screens.Trial): ReactElement => {
     <Keyboard onKeyDown={inputHandler} target={"document"}>
       <Box align="center" justify="center" fill>
         {/* Status component - display in practice cases only if the spotlight functionality is enabled */}
-        {Flags.isEnabled("enableStatusDisplay") &&
-          props.isPractice &&
-          props.spotlight?.enabled === true &&
-          props.spotlight.target === "status" && (
-            <>
+        {props.isPractice && props.spotlight?.enabled === true && props.spotlight.target === "status" && (
+          <>
+            <Box
+              style={{
+                position: "fixed",
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                backgroundColor: "rgba(255, 255, 255, 0.8)",
+                backdropFilter: "blur(2px)",
+                WebkitBackdropFilter: "blur(2px)",
+                zIndex: 999,
+                pointerEvents: "auto",
+              }}
+            />
+            <Box
+              align="center"
+              justify="center"
+              width="100%"
+              margin={{ bottom: "medium" }}
+              style={{ position: "relative", zIndex: 1000 }}
+            >
               <Box
                 style={{
-                  position: "fixed",
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  backgroundColor: "rgba(255, 255, 255, 0.8)",
-                  backdropFilter: "blur(2px)",
-                  WebkitBackdropFilter: "blur(2px)",
-                  zIndex: 999,
-                  pointerEvents: "auto",
+                  border: "4px solid #2EC4B6",
+                  borderRadius: "12px",
+                  padding: "8px",
+                  backgroundColor: "rgba(255, 255, 255, 0.95)",
+                  display: "inline-block",
                 }}
-              />
-              <Box
-                align="center"
-                justify="center"
-                width="100%"
-                margin={{ bottom: "medium" }}
-                style={{ position: "relative", zIndex: 1000 }}
               >
-                <Box
-                  style={{
-                    border: "4px solid #2EC4B6",
-                    borderRadius: "12px",
-                    padding: "8px",
-                    backgroundColor: "rgba(255, 255, 255, 0.95)",
-                    display: "inline-block",
-                  }}
-                >
-                  <Status participantStatus={participantStatus} partnerStatus={partnerStatus} isPractice />
-                </Box>
+                <Status participantStatus={participantStatus} partnerStatus={partnerStatus} isPractice />
+              </Box>
 
-                <Box
-                  style={{
-                    position: "absolute",
-                    top: "100%",
-                    left: "50%",
-                    transform: "translateX(-50%)",
-                    marginTop: "16px",
-                    maxWidth: "400px",
-                    background: "white",
-                    borderRadius: "8px",
-                    padding: "16px",
-                    boxShadow: "0 4px 12px rgba(0, 0, 0, 0.15)",
-                    zIndex: 1001,
-                  }}
-                >
-                  <Text size="medium" margin={{ bottom: "medium" }}>
-                    {props.spotlight?.message || "Default message"}
-                  </Text>
+              <Box
+                style={{
+                  position: "absolute",
+                  top: "100%",
+                  left: "50%",
+                  transform: "translateX(-50%)",
+                  marginTop: "16px",
+                  maxWidth: "400px",
+                  background: "white",
+                  borderRadius: "8px",
+                  padding: "16px",
+                  boxShadow: "0 4px 12px rgba(0, 0, 0, 0.15)",
+                  zIndex: 1001,
+                }}
+              >
+                <Text size="medium" margin={{ bottom: "medium" }}>
+                  {props.spotlight?.message || "Default message"}
+                </Text>
 
-                  <Box align="center">
-                    <Button
-                      primary
-                      color="button"
-                      label="Continue"
-                      size="medium"
-                      icon={<LinkNext />}
-                      reverse
-                      onClick={() => {
-                        props.handler("Option 1", DEFAULT_POINTS, "Option 1");
-                      }}
-                    />
-                  </Box>
+                <Box align="center">
+                  <Button
+                    primary
+                    color="button"
+                    label="Continue"
+                    size="medium"
+                    icon={<LinkNext />}
+                    reverse
+                    onClick={() => {
+                      props.handler("Option 1", DEFAULT_POINTS, "Option 1");
+                    }}
+                  />
                 </Box>
               </Box>
-            </>
-          )}
+            </Box>
+          </>
+        )}
 
         {/* Status component - display if enabled for this phase and not a practice trial */}
-        {Flags.isEnabled("enableStatusDisplay") &&
-          !props.isPractice &&
+        {!props.isPractice &&
           ((props.display === "playerChoice" && Configuration.manipulations.enableStatusPhaseOne) ||
             (props.display === "playerGuess" && Configuration.manipulations.enableStatusPhaseTwo) ||
             (props.display === "playerChoice2" && Configuration.manipulations.enableStatusPhaseThree)) && (
@@ -705,7 +698,6 @@ const Trial: FC<Screens.Trial> = (props: Screens.Trial): ReactElement => {
             >
               <Option
                 optionKey="optionOne"
-                optionName="Option 1"
                 pointsParticipant={displayPoints.options.one.participant}
                 pointsPartner={displayPoints.options.one.partner}
               />
@@ -726,7 +718,6 @@ const Trial: FC<Screens.Trial> = (props: Screens.Trial): ReactElement => {
             >
               <Option
                 optionKey="optionTwo"
-                optionName="Option 2"
                 pointsParticipant={displayPoints.options.two.participant}
                 pointsPartner={displayPoints.options.two.partner}
               />
@@ -749,7 +740,7 @@ const Trial: FC<Screens.Trial> = (props: Screens.Trial): ReactElement => {
           )}
 
           {/* Practice overlay */}
-          {showOverlay && Flags.isEnabled("enableTutorialOverlay") && (
+          {showOverlay && Configuration.features.enableTutorialOverlay && (
             <Layer position="center">
               <Box pad="small" align="center" gap="xsmall">
                 <Heading margin="xsmall" level="2">

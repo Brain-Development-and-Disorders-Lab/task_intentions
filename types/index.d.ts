@@ -231,8 +231,6 @@ export type CyberballGameState = {
   tossCount: number;
   participantTossCount: number;
   participantCatchCount: number;
-  partnerATossCount: number;
-  partnerBTossCount: number;
 };
 
 // Recursive partial type, allows tests using the
@@ -267,7 +265,6 @@ export namespace Components {
   // Option component
   type Option = {
     optionKey: string;
-    optionName: string;
     pointsParticipant: number;
     pointsPartner: number;
   };
@@ -340,8 +337,6 @@ export namespace Screens {
   // Trial screen
   type Trial = GenericScreenProps & {
     isPractice: boolean;
-    participantPoints: number;
-    partnerPoints: number;
     options: Points;
     answer: Options;
     spotlight?: {
@@ -417,7 +412,6 @@ export namespace Screens {
 
   // Summary screen
   type Summary = GenericScreenProps & {
-    postPhase: Display;
     handler: () => void;
   };
 
@@ -454,9 +448,6 @@ export type BackupStorage = {
   completed: boolean;
   data: any[];
 };
-
-// Export CSV module type
-export module "*.csv";
 
 // CSV data row types
 export type Row = {
@@ -504,16 +495,16 @@ export type Dataframe = {
   setupDuration: number;
   operationDuration: number;
 
-  // Social status
-  participantDefaultStatus: number;
-  partnerCyberballLowStatus: number;
-  partnerCyberballHighStatus: number;
-  partnerOneLowStatus: number;
-  partnerOneHighStatus: number;
-  partnerTwoLowStatus: number;
-  partnerTwoHighStatus: number;
-  partnerThreeLowStatus: number;
-  partnerThreeHighStatus: number;
+  // Social status, recorded only by the 'loading' screens
+  participantDefaultStatus?: number;
+  partnerCyberballLowStatus?: number;
+  partnerCyberballHighStatus?: number;
+  partnerOneLowStatus?: number;
+  partnerOneHighStatus?: number;
+  partnerTwoLowStatus?: number;
+  partnerTwoHighStatus?: number;
+  partnerThreeLowStatus?: number;
+  partnerThreeHighStatus?: number;
 
   // Signal timestamps
   signalTimestamps: number[];

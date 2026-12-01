@@ -25,8 +25,6 @@ import type { Display, ScreenProps } from "types";
  * used in the game
  */
 class View {
-  // This is the element containing the jsPsych target
-  private target: HTMLElement;
   private root: Root;
 
   /**
@@ -35,16 +33,7 @@ class View {
    * @constructor
    */
   constructor(target: HTMLElement) {
-    this.target = target;
     this.root = createRoot(target);
-  }
-
-  /**
-   * Get the target HTML element
-   * @return {HTMLElement}
-   */
-  public getTarget(): HTMLElement {
-    return this.target;
   }
 
   /**

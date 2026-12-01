@@ -6,14 +6,8 @@ data/
 
 # Build outputs
 dist/
-build/
+release/
 
 # Dependencies
 node_modules/
-
-# Cache
-.cache/
-.npm/
-
-# Logs
-*.log
+pnpm-lock.yaml

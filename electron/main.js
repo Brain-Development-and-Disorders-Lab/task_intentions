@@ -24,7 +24,6 @@ const DEFAULTS = JSON.parse(fs.readFileSync(path.join(__dirname, "config.default
 const getConfigPath = () => {
   if (!app.isPackaged) return path.join(__dirname, "..", "config.json");
   const exe = app.getPath("exe");
-  // macOS: <folder>/Intentions Game.app/Contents/MacOS/Intentions Game
   const folder = process.platform === "darwin" ? path.resolve(exe, "../../../..") : path.dirname(exe);
   return path.join(folder, "config.json");
 };

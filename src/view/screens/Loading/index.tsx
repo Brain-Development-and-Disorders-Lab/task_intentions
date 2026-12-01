@@ -12,7 +12,7 @@
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
 // React import
-import React, { FC, ReactElement, useEffect, useState } from "react";
+import React, { FC, ReactElement, useEffect } from "react";
 
 // Custom types
 import type { Dataframe, Screens } from "types";
@@ -41,9 +41,6 @@ const MIN_OPERATION_DURATION = 12000; // 12 seconds
  */
 const Loading: FC<Screens.Loading> = (props: Screens.Loading): ReactElement => {
   const experiment = window.Experiment;
-
-  // Safeguard against duplicate processing
-  const [blockAdditionalProcessing, setBlockAdditionalProcessing] = useState(false);
 
   // Get the appropriate text based on the loading type
   const getLoadingText = (): string => {
@@ -110,7 +107,7 @@ const Loading: FC<Screens.Loading> = (props: Screens.Loading): ReactElement => {
 
     // Launch model computation
     consola.info(`Running model computation...`);
-    const response = await window.Compute.submit(requestData, false); // INT-80: Should be `false` in production
+    const response = await window.Compute.submit(requestData);
 
     // Parse and store the JSON content
     try {
@@ -172,12 +169,6 @@ const Loading: FC<Screens.Loading> = (props: Screens.Loading): ReactElement => {
 
   // Run any computing operations as specified
   useEffect(() => {
-    if (blockAdditionalProcessing) {
-      return;
-    }
-
-    // Block additional processing and run the appropriate operation
-    setBlockAdditionalProcessing(true);
     if (props.runComputeOperation && window.Compute.isReady()) {
       runComputeOperation();
     } else if (props.runComputeSetup) {

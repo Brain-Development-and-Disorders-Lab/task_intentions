@@ -124,7 +124,6 @@ test("generate props for Summary screen", async () => {
   // Check contents of props
   expect(generated.props.trial_number).toBe(1);
   expect(generated.props.display).toBe("summary");
-  expect(generated.props.postPhase).toBe("playerChoice");
   expect(generated.props).toHaveProperty("handler");
 });
 
@@ -139,8 +138,6 @@ test("generate props for Trial screen", async () => {
   expect(generated.props.trial_number).toBe(1);
   expect(generated.props.display).toBe("playerChoice");
   expect(generated.props.isPractice).toBe(false);
-  expect(generated.props.participantPoints).toBe(0);
-  expect(generated.props.partnerPoints).toBe(0);
   expect(generated.props.options).toStrictEqual({
     one: {
       participant: 0,

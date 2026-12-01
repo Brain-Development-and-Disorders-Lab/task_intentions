@@ -43,7 +43,6 @@ test("loads and displays Summary screen", async () => {
   const props: Screens.Summary = {
     trial_number: 0,
     display: "summary",
-    postPhase: "playerChoice",
     handler: () => {
       console.info("Selection handler called");
     },

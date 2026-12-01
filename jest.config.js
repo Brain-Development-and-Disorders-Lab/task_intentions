@@ -12,5 +12,6 @@ module.exports = {
     "^.+\\.tsx?$": ["ts-jest", {}],
   },
   testEnvironment: "./jest.environment.js",
+  setupFiles: ["jest-canvas-mock"],
   transformIgnorePatterns: ["/node_modules/(?!(webr))/"],
 };

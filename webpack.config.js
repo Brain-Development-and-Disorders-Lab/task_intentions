@@ -12,19 +12,21 @@ module.exports = {
   devtool: "source-map",
   plugins: [
     new HtmlWebpackPlugin({ title: "Intentions Game" }),
-    // WebR runtime and R package binaries
+    // WebR runtime from the `webr` package, so it matches the bundled WebR API, and the R
+    // package binaries
     new CopyPlugin({
       patterns: [
         {
-          from: "data/webr-0.4.2",
-          to: "webr-0.4.2/",
+          from: "node_modules/webr/dist",
+          to: "webr/",
           globOptions: {
             ignore: [
               "**/*.map",
-              "**/webr.mjs",
-              "**/webr-serviceworker.js",
+              "**/*.d.ts",
+              "**/webr.{mjs,cjs}",
+              "**/webr-serviceworker.*",
+              "**/{repl,tests,webR}/**",
               "**/vfs/**/{help,html,doc,tests,translations,tcltk,proj,gdal,udunits}.{data.gz,js.metadata}",
-              "**/vfs/usr/share/fonts/**",
             ],
           },
         },
