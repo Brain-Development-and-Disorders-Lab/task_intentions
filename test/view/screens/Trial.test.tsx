@@ -1,15 +1,12 @@
 /**
- * @file 'Trial' screen tests
+ * @file Tests for the `Trial` screen.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
-// React import
 import React from "react";
 
-// Test utilities
 import { waitFor, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 
-// Custom render function
 import { render } from "test/utils/functions";
 
 // Wrapper component
@@ -23,7 +20,6 @@ jest.mock("jspsych");
 import { Experiment } from "neurocog";
 jest.mock("neurocog");
 
-// Custom types
 import { Display, RecursivePartial, Screens } from "types";
 
 // Mock the Configuration

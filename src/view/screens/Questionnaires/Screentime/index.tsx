@@ -1,26 +1,13 @@
 /**
- * @file `Screentime` screen for collecting social media usage time information.
- *
- * This screen collects participants' social media usage time using
- * radio button responses (1-9). Key features include:
- * - Single-page questionnaire design
- * - Two questions about weekday and weekend usage
- * - Radio button responses with 9 time options
- * - Response validation before proceeding
- *
+ * @file `Screentime` questionnaire screen, one of the ending questionnaires. Asks how long the participant uses
+ * social media on a weekday and on a weekend day, on a 1-9 scale, and passes both answers to `Handler.screentime`.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
-// React import
 import React, { FC, ReactElement, useState } from "react";
-
-// Grommet UI components
 import { Box, Button, RadioButtonGroup, Heading, Text } from "grommet";
 import { LinkNext } from "grommet-icons";
-
-// Custom types
 import type { Screens } from "types";
 
-// Time scale options
 const TIME_OPTIONS = [
   { label: "1", value: 1 },
   { label: "2", value: 2 },
@@ -34,17 +21,15 @@ const TIME_OPTIONS = [
 ];
 
 /**
- * @summary Generate a 'Screentime' screen component for collecting social media usage time
- * @param {Screens.Screentime} props Component props containing:
- *  - handler: {(weekdayTime: number, weekendTime: number) => void} Callback function when participant continues
- * @return {ReactElement} 'Screentime' screen with two questions
+ * Show the two questions. Continue is enabled once both are answered.
+ * @param {Screens.Screentime} props `handler`, called with the weekday and weekend answers
+ * @return {ReactElement}
  */
 const Screentime: FC<Screens.Screentime> = (props: Screens.Screentime): ReactElement => {
-  // Response state
+  // -1 until answered
   const [weekdayTime, setWeekdayTime] = useState(-1);
   const [weekendTime, setWeekendTime] = useState(-1);
 
-  // Check if all questions are answered
   const allAnswered = weekdayTime !== -1 && weekendTime !== -1;
 
   return (
@@ -76,7 +61,6 @@ const Screentime: FC<Screens.Screentime> = (props: Screens.Screentime): ReactEle
       </Box>
 
       <Box direction="column" gap="medium" width="100%" style={{ maxHeight: "70vh", overflowY: "auto" }}>
-        {/* Question 1 */}
         <Box
           direction="column"
           gap="small"
@@ -103,7 +87,6 @@ const Screentime: FC<Screens.Screentime> = (props: Screens.Screentime): ReactEle
           </Box>
         </Box>
 
-        {/* Question 2 */}
         <Box
           direction="column"
           gap="small"

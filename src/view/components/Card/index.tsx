@@ -1,40 +1,21 @@
 /**
- * @file `Card` component for displaying participant and partner information.
- *
- * This component provides a standardized way to present player information
- * throughout the experiment. Key features include:
- * - Player/partner avatar display
- * - Name and identifier presentation
- * - Points tracking and display
- * - Consistent styling across different game phases
- *
+ * @file `Card` component. Shows a player's name, avatar, and points, used for the participant and the partner in
+ * the `Trial` and `Summary` screens.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
-// React import
 import React, { FC, ReactElement } from "react";
-
-// Grommet UI components
 import { Box, Heading } from "grommet";
-
-// Custom types
 import type { AvatarStyles, Components } from "types";
-
-// Other imports
 import TextTransition, { presets } from "react-text-transition";
 import Avatar from "boring-neutral-avatars";
-
-// Configuration
 import { Configuration } from "src/configuration";
 import { Money } from "grommet-icons";
 
 /**
- * @summary Generate a 'Card' component that displays player information including name, avatar and points
- * @param {Components.Card} props component props containing:
- *  - name: {string} Display name for the player
- *  - avatar: {string} Unique identifier for the avatar
- *  - points: {string} Current points total
- *  - gridArea: {string} Grid area name for positioning
- * @return {ReactElement} 'Card' component with player info arranged vertically in a Box
+ * Show a player's name, avatar, and points. A change in `points` is animated.
+ * @param {Components.Card} props `gridArea`, the grid area to place the card in, `name`, `avatar`, the name used to
+ * generate the avatar, and `points`, the text shown beside the coin icon
+ * @return {ReactElement}
  */
 const Card: FC<Components.Card> = (props: Components.Card): ReactElement => {
   return (

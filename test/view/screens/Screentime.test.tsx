@@ -1,17 +1,14 @@
 /**
- * @file Test file for `Screentime` questionnaire screen component.
+ * @file Tests for the `Screentime` screen.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
 
-// React testing utilities
 import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom";
 
-// Component to test
 import Screentime from "src/view/screens/Questionnaires/Screentime";
 
-// Test utilities
 import TestWrapper from "test/utils/TestWrapper";
 
 // Mock props

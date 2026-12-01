@@ -1,39 +1,18 @@
 /**
- * @file Custom `jsPsych` plugin implementation for the Intentions Game.
- *
- * This plugin serves as the core interface between `jsPsych` and the React-based
- * experiment interface. Key responsibilities include:
- * - Trial initialization and data management
- * - Participant ID validation and generation
- * - React component mounting/unmounting
- * - Data collection and storage
- * - Trial completion handling
- *
- * The plugin integrates with the `neurocog` cross-platform API and manages
- * experiment state, including signal timestamps and completion flags.
- * It supports both standard and alternate input modes, and handles
- * practice trials differently from experimental trials.
- *
+ * @file Custom jsPsych plugin, registered as `Configuration.studyName`, that shows every React
+ * screen of the task. Each trial creates the row of data for that trial, renders the screen given
+ * by `display`, and saves the row to jsPsych and local storage when the screen finishes.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
-// Declare jsPsych
+// jsPsych is a global, loaded by `neurocog`
 declare const jsPsych: any;
 
-// Custom types
 import type { Dataframe, IntentionsNode } from "types";
-
-// Logging library
 import consola from "consola";
-
-// Configuration
 import { Configuration } from "src/configuration";
-
-// Core modules
 import ScreenPropFactory from "src/classes/factories/ScreenPropFactory";
 import View from "src/view";
 import Handler from "src/classes/Handler";
-
-// Utility functions
 import { saveToLocalStorage, setCompleted } from "src/util";
 
 jsPsych.plugins[Configuration.studyName] = {
@@ -74,25 +53,25 @@ jsPsych.plugins[Configuration.studyName] = {
         type: jsPsych.plugins.parameterType.STRING,
         pretty_name: "Type Two",
         default: "",
-        description: "The type of option two",
+        description: "The type of option two.",
       },
       display: {
         type: jsPsych.plugins.parameterType.STRING,
-        pretty_name: "Type of trial screen",
+        pretty_name: "Display",
         default: undefined,
-        description: "The type of trial screen to display",
+        description: "The screen to display.",
       },
       answer: {
         type: jsPsych.plugins.parameterType.STRING,
         pretty_name: "Correct answer",
         default: "",
-        description: "The correct answer to select",
+        description: "The partner's choice in 'playerGuess' trials.",
       },
       isPractice: {
         type: jsPsych.plugins.parameterType.BOOLEAN,
-        pretty_name: "Trial is a practice trial",
+        pretty_name: "Practice trial",
         default: false,
-        description: "Show feedback to participants",
+        description: "Whether the trial is a practice trial, which can show feedback after the selection.",
       },
       spotlight: {
         type: jsPsych.plugins.parameterType.OBJECT,
@@ -102,29 +81,32 @@ jsPsych.plugins[Configuration.studyName] = {
           target: "",
           message: "",
         },
-        description: "Spotlight a UI component with a closeable message",
+        description: "Highlight a part of the trial screen with a message.",
       },
       runComputeOperation: {
         type: jsPsych.plugins.parameterType.BOOLEAN,
-        pretty_name: "Enable or disable server queries",
+        pretty_name: "Run compute operation",
         default: false,
-        description: "Used exclusively in the 'Matching' screen",
+        description: "Whether a 'loading' screen runs the WebR model to generate the partner's choices.",
       },
     },
   },
 
+  /**
+   * Run one trial: render the screen and finish the trial when the screen calls its handler
+   * @param {HTMLElement} displayElement element to render the screen into
+   * @param {IntentionsNode} trial parameters of the trial
+   */
   trial: (displayElement: HTMLElement, trial: IntentionsNode) => {
-    // Get the global 'Experiment' instance
     const experiment = window.Experiment;
 
-    // Setup the trial data to be stored
+    // Row of data for this trial. The handlers fill in the fields that apply to the screen, and the
+    // others keep these defaults.
     const dataframe: Dataframe = {
-      // Trial identification
       trial_number: trial.trial_number,
       display: trial.display,
       participantID: experiment.getState().get("participantID"),
 
-      // Points
       playerPoints_option1: trial.optionOneParticipant,
       partnerPoints_option1: trial.optionOnePartner,
       playerPoints_option2: trial.optionTwoParticipant,
@@ -132,29 +114,27 @@ jsPsych.plugins[Configuration.studyName] = {
       playerPoints_selected: NaN,
       partnerPoints_selected: 0,
 
-      // Trial state
-      selectedOption_player: NaN, // option selected by participant
+      selectedOption_player: NaN,
       realAnswer: trial.answer,
-      correctGuess: NaN, // whether the participant guessed correctly
-      trialDuration: NaN, // duration of the trial in ms
-      setupDuration: NaN, // duration of the setup operation in ms
-      operationDuration: NaN, // duration of the operation in ms
+      correctGuess: NaN,
+      trialDuration: NaN,
+      setupDuration: NaN,
+      operationDuration: NaN,
 
-      // Model parameters
-      server_alpha_ppt: NaN, // parameters generated by server
-      server_beta_ppt: NaN, // parameters generated by server
-      server_alpha_par: NaN, // parameters generated by server
-      server_beta_par: NaN, // parameters generated by server
+      // Model parameters (alpha, beta) of the participant and partner, generated by WebR. The
+      // `server_` prefix is from when the model ran on a server.
+      server_alpha_ppt: NaN,
+      server_beta_ppt: NaN,
+      server_alpha_par: NaN,
+      server_beta_par: NaN,
 
-      // Signal timestamps
-      signalTimestamps: [], // timestamps of signals received, empty until final trial
+      // Set only in the 'end' trial
+      signalTimestamps: [],
 
-      // Cyberball data
       cyberballTossCount: NaN,
       cyberballParticipantTossCount: NaN,
       cyberballParticipantCatchCount: NaN,
 
-      // Questionnaire responses
       questionnaireResponseInferenceSelfish: NaN,
       questionnaireResponseInferenceHarm: NaN,
       questionnaireResponseAgency: NaN,
@@ -176,15 +156,14 @@ jsPsych.plugins[Configuration.studyName] = {
     };
 
     if (Configuration.manipulations.requireID) {
-      // Use the participant ID entered at the start, if valid
+      // Use the ID entered at the start if it is 8 digits, otherwise keep the current ID
       const givenID = jsPsych.data.get().filter({ trial_type: "survey-html-form" }).values()[0].response.participantID;
       if (givenID.length === 8 && /[0-9]{8}/.test(givenID)) {
         consola.debug("Using given ID:", givenID);
         experiment.getState().set("participantID", givenID);
       }
     } else {
-      // If no custom participant ID has been required, generate our own
-      // to ensure the system works
+      // On the first trial, generate an ID of up to 8 digits starting with "7000"
       if (experiment.getState().get("participantID") === "default") {
         consola.debug(`Generating custom participant ID...`);
         experiment
@@ -198,48 +177,36 @@ jsPsych.plugins[Configuration.studyName] = {
 
     const startTime = performance.now();
 
-    // Display the screen with the generated props
     const view = new View(displayElement);
 
     /**
-     * Finish the trial and unmount React components
+     * Record the trial duration, unmount the screen, save the data, and end the jsPsych trial
      */
     const finish = () => {
-      // Record the total reaction time
       dataframe.trialDuration = performance.now() - startTime;
 
       if (trial.display.startsWith("player")) {
-        // 'player-' trials include transitions at the end of the
-        // trial after participant selection
+        // Remove the 2250 ms animation that follows the selection in the 'Trial' screen
         dataframe.trialDuration = dataframe.trialDuration - 2250;
       }
       consola.debug(`Reaction time: ${dataframe.trialDuration}ms`);
 
-      // Reset the React-based trials
       view.unmount();
 
       if (trial.display === "end") {
-        // Add the signal timestamps to the final dataframe
         dataframe.signalTimestamps = experiment.getState().get("signalTimestamps");
       }
 
-      // Save the dataframe to local storage
       saveToLocalStorage(experiment.getState().get("experimentID"), dataframe);
       if (trial.display === "end") {
         setCompleted(experiment.getState().get("experimentID"), true);
       }
 
-      // Finish the jsPsych trial
       jsPsych.finishTrial(dataframe);
     };
 
-    // Create the Handler instance
     const handler = new Handler(dataframe, finish);
-
-    // Create a new ScreenPropFactory
     const displayProps = new ScreenPropFactory(trial, handler).generate();
-
-    // Display the view
     view.display(trial.display, displayProps);
   },
 };

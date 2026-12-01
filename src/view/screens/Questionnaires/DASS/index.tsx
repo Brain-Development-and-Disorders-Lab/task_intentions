@@ -1,26 +1,13 @@
 /**
- * @file `DASS` screen for collecting DASS-21 questionnaire responses.
- *
- * This screen presents participants with DASS-21 questions using
- * radio button responses (0-3). Key features include:
- * - Two-page questionnaire design
- * - Support for adult and adolescent versions
- * - Radio button responses for each question
- * - Response validation before proceeding
- *
+ * @file `DASS` questionnaire screen, one of the ending questionnaires. Shows the 21 DASS-21 items, adult or
+ * adolescent wording, rated 0-3, and passes the responses to `Handler.dass`.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
-// React import
 import React, { FC, ReactElement, useState } from "react";
-
-// Grommet UI components
 import { Box, Button, Paragraph, RadioButtonGroup, Heading, Text, Layer } from "grommet";
 import { LinkNext } from "grommet-icons";
-
-// Custom types
 import type { Screens } from "types";
 
-// Question sets
 const ADULT_QUESTIONS = [
   "I found it hard to wind down",
   "I was aware of dryness of my mouth",
@@ -76,44 +63,48 @@ const SCORING = [
 ];
 
 /**
- * @summary Generate a 'DASS' screen component with two pages for collecting DASS-21 responses
- * @param {Screens.DASS} props Component props containing:
- *  - version: {"adult" | "adolescent"} Which version of DASS to use
- *  - handler: {(responses: number[]) => void} Callback function when participant continues
- * @return {ReactElement} 'DASS' screen with two pages
+ * Show the DASS-21 over four pages: instructions and the rating scale, then three pages of seven items. Items may be
+ * left unanswered; on Submit, a dialog lists them and asks for confirmation.
+ * @param {Screens.DASS} props `version`, `adult` or `adolescent`, and `handler`, called with the 21 responses in item
+ * order, -1 for unanswered items
+ * @return {ReactElement}
  */
 const DASS: FC<Screens.DASS> = (props: Screens.DASS): ReactElement => {
-  // Page state
   const [currentPage, setCurrentPage] = useState(1);
 
-  // Modal state for unanswered questions
   const [showModal, setShowModal] = useState(false);
 
-  // Get the appropriate question set
   const questions = props.version === "adult" ? ADULT_QUESTIONS : ADOLESCENT_QUESTIONS;
 
-  // Initialize responses array with -1 (unanswered)
+  // -1 marks an unanswered item
   const [responses, setResponses] = useState<number[]>(new Array(questions.length).fill(-1));
 
-  // Split questions into pages (7 questions per page)
   const pages = [questions.slice(0, 7), questions.slice(7, 14), questions.slice(14)];
 
-  // Update response for a specific question
+  /**
+   * Set the response to one item
+   * @param {number} questionIndex index of the item, from 0
+   * @param {number} value the rating, 0-3
+   */
   const updateResponse = (questionIndex: number, value: number) => {
     const newResponses = [...responses];
     newResponses[questionIndex] = value;
     setResponses(newResponses);
   };
 
-  // Check if all questions are answered
   const allAnswered = responses.every(response => response !== -1);
 
-  // Get unanswered question numbers
+  /**
+   * Get the numbers of the unanswered items, from 1
+   * @return {number[]}
+   */
   const getUnansweredQuestions = () => {
     return responses.map((response, index) => (response === -1 ? index + 1 : null)).filter(num => num !== null);
   };
 
-  // Handle submit with modal confirmation
+  /**
+   * Submit the responses, or show the dialog if any items are unanswered
+   */
   const handleSubmit = () => {
     if (allAnswered) {
       props.handler(responses);
@@ -122,16 +113,16 @@ const DASS: FC<Screens.DASS> = (props: Screens.DASS): ReactElement => {
     }
   };
 
-  // Handle final submit (with unanswered questions)
+  /**
+   * Close the dialog and submit the responses, including unanswered items
+   */
   const handleFinalSubmit = () => {
     setShowModal(false);
     props.handler(responses);
   };
 
-  // Single return statement with conditional rendering
   return (
     <>
-      {/* Modal for unanswered questions */}
       {showModal && (
         <Layer onEsc={() => setShowModal(false)} onClickOutside={() => setShowModal(false)} responsive={false} modal>
           <Box pad={"small"} gap={"medium"} width={"medium"} background={"white"} round={"small"}>
@@ -157,7 +148,6 @@ const DASS: FC<Screens.DASS> = (props: Screens.DASS): ReactElement => {
         </Layer>
       )}
 
-      {/* Page content */}
       {currentPage === 1 && (
         <Box
           justify={"center"}

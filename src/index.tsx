@@ -1,60 +1,43 @@
 /**
- * @file Main experiment timeline configuration and execution.
+ * @file Entry point. Applies the Electron settings, sets up the experiment state and WebR, builds
+ * the jsPsych timeline, and starts the experiment.
  *
- * Builds the timeline: optional Cyberball and social status screens, then the three stages of
- * the Intentions Game, each preceded by instructions, practice trials (stages one and two) and
- * attention checks, then the closing questionnaires.
- *
- * The experiment uses jsPsych for trial management and the `neurocog` cross-platform API,
- * which applies the Gorilla manipulations when running online.
+ * Timeline: optional participant ID and fullscreen, WebR setup, optional controls instructions,
+ * overview, avatar selection, optional social status questionnaire, optional status display
+ * introduction, optional Cyberball, the three stages of the Intentions Game, optional ending
+ * questionnaires, and the end screen.
  *
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
-// React
 import React from "react";
-
-// Grommet UI components
 import { Box, Grommet, Heading, Paragraph } from "grommet";
 
-// Custom types
 import type { Display, Options, Row, Timeline, TimelineNode } from "types";
 
-// Declare jsPsych
+// jsPsych is a global, loaded by `neurocog`
 declare const jsPsych: any;
 
-// Configuration
 import { Configuration } from "src/configuration";
 
-// Import data spreadsheets
+// Trial spreadsheets, parsed into rows by `csv-loader`
 import Default from "data/default.csv";
 import Test from "data/test.csv";
 
-// Utility functions
 import { generateStatuses, initializeLocalStorage, react2html } from "src/util";
 import { shuffle } from "d3-array";
-
-// Custom input bindings
 import { BINDINGS } from "src/bindings";
-
-// Logging library
 import consola from "consola";
-
-// Generate unique identifiers
 import { v4 as uuidv4 } from "uuid";
-
-// Import cross-platform API
 import { Experiment } from "neurocog";
-
-// Import Compute class
 import Compute from "src/classes/Compute";
 
-// Import jsPsych plugins
+// jsPsych plugins used in the timeline
 import "jspsych/plugins/jspsych-fullscreen";
 import "jspsych/plugins/jspsych-instructions";
 import "jspsych/plugins/jspsych-survey-html-form";
 import "jspsych-attention-check";
 
-// Import the custom plugin before adding it to the timeline
+// Registers the custom plugin, which must happen before the timeline uses it
 import "src/plugin";
 
 // Apply the settings from `config.json` when running in Electron
@@ -63,14 +46,14 @@ if (window.electron) {
   Object.assign(Configuration.features, window.electron.config.features);
 }
 
-// Create a new Experiment instance, which applies the Gorilla manipulations when online
+// Applies the Gorilla manipulations when running on Gorilla, and sets `window.Experiment`
 const experiment = new Experiment(Configuration);
 consola.info("Experiment start:", new Date().toISOString());
 consola.info("Features:", Configuration.features);
 
 const { manipulations } = Configuration;
 
-// Record the timestamp of each MRI signal
+// Record the time of every MRI signal for the whole run. The list is saved with the 'end' trial.
 document.addEventListener("keydown", event => {
   if (event.repeat) return;
   if (event.key === BINDINGS.SIGNAL) {
@@ -80,31 +63,31 @@ document.addEventListener("keydown", event => {
   }
 });
 
-// Generate a unique identifier for this experiment run
+// Identifies this run in local storage and in the names of the files saved by Electron
 const experimentID = `${Configuration.studyName}-${uuidv4()}`;
 experiment.getState().set("experimentID", experimentID);
 initializeLocalStorage(experimentID);
 window.electron?.saveConfiguration(experimentID);
 
-// Generate status values for participant and partners, and store them in the experiment state
+// Generate the status values for the participant and each partner
 for (const [key, value] of Object.entries(generateStatuses())) {
   experiment.getState().set(key, value);
 }
 
-// Set up the Compute instance
+// WebR is started by the first loading screen, see `runComputeSetup`
 window.Compute = new Compute();
 
-// Update the partner avatar strings (for unique partners)
+// Avatars are generated from their name, so add the time to give each run different partner avatars
 for (let i = 0; i < Configuration.avatars.names.partner.length; i++) {
   const partner = Configuration.avatars.names.partner[i];
   Configuration.avatars.names.partner[i] = `${partner} ${performance.now()}`;
 }
 
 /**
- * Render a page of instructions
- * @param {string} heading the section heading
- * @param {React.ReactNode[]} paragraphs the content, one paragraph each
- * @return {string} raw HTML
+ * Render a page of instructions as HTML
+ * @param {string} heading section heading, shown below "Instructions"
+ * @param {React.ReactNode[]} paragraphs content, one paragraph each
+ * @return {string} HTML of the page
  */
 const page = (heading: string, ...paragraphs: React.ReactNode[]): string =>
   react2html(
@@ -126,9 +109,10 @@ const page = (heading: string, ...paragraphs: React.ReactNode[]): string =>
   );
 
 /**
- * Create an instructions trial, navigable with the buttons when `useButtonInput` is enabled
- * @param {string[]} pages pages of instructions
- * @return {TimelineNode}
+ * Create an instructions trial. With `useButtonInput`, the pages can also be changed with the
+ * `NEXT` and `PREVIOUS` keys.
+ * @param {string[]} pages HTML of each page
+ * @return {TimelineNode} the instructions trial
  */
 const instructions = (pages: string[]): TimelineNode => ({
   type: "instructions",
@@ -144,10 +128,10 @@ const instructions = (pages: string[]): TimelineNode => ({
  * Create an attention check, followed by the given instructions again if answered incorrectly
  * @param {string} prompt the question
  * @param {string[]} responses the possible answers
- * @param {number} correct index of the correct answer
- * @param {{ correct: string, incorrect: string }} feedback the feedback for each outcome
- * @param {string[]} review instructions to show again after an incorrect answer
- * @return {Timeline}
+ * @param {number} correct index of the correct answer in `responses`
+ * @param {{ correct: string, incorrect: string }} feedback feedback shown for each outcome
+ * @param {string[]} review HTML of the instructions pages to show after an incorrect answer
+ * @return {Timeline} the attention check and the conditional instructions
  */
 const attentionCheck = (
   prompt: string,
@@ -177,20 +161,20 @@ const attentionCheck = (
 ];
 
 /**
- * Create a screen of the custom plugin
+ * Create a trial of the custom plugin
  * @param {Display} display the screen to show
- * @param {object} parameters other trial parameters
- * @return {TimelineNode}
+ * @param {Record<string, unknown>} parameters other plugin parameters
+ * @return {TimelineNode} the trial
  */
 const screen = (display: Display, parameters: Record<string, unknown> = {}): TimelineNode =>
   ({ type: Configuration.studyName, display, ...parameters } as TimelineNode);
 
 /**
  * Create a practice trial
- * @param {string} display the trial type
- * @param {number[]} points points for the participant and partner in options one and two
- * @param {string} answer the correct answer
- * @return {TimelineNode}
+ * @param {Display} display the trial type
+ * @param {number[]} points points for the participant and partner in option one, then option two
+ * @param {Options} answer the partner's choice in 'playerGuessPractice' trials, otherwise ""
+ * @return {TimelineNode} the practice trial
  */
 const practiceTrial = (display: Display, points: number[], answer: Options): TimelineNode => ({
   type: Configuration.studyName,
@@ -206,12 +190,14 @@ const practiceTrial = (display: Display, points: number[], answer: Options): Tim
 });
 
 /**
- * Create the shuffled and numbered trials of one stage from the data spreadsheet
- * @param {string} display the trial type
- * @return {Timeline}
+ * Create the trials of one stage from the spreadsheet selected by `partner`, in random order and
+ * numbered from 1
+ * @param {Display} display the trial type
+ * @return {Timeline} the trials
  */
 const stageTrials = (display: Display): Timeline => {
-  // 'playerGuess' trials show the partner's choice, so the points are switched
+  // In 'playerGuess' trials the partner chooses, so the spreadsheet's participant ("PPT") and
+  // partner columns are swapped
   const isGuess = display === "playerGuess";
   const trials = (manipulations.partner === "test" ? Test : Default)
     .filter((row: Row) => row.display === display)
@@ -229,14 +215,19 @@ const stageTrials = (display: Display): Timeline => {
   return shuffle(trials).map((trial, index) => ({ ...trial, trial_number: index + 1 }));
 };
 
-// Screens for the facilitator and the MRI signal before each stage, when using the buttons
+/**
+ * Create the screens that wait for the facilitator, then the MRI signal, before a stage. Used only
+ * with `useButtonInput`.
+ * @return {Timeline} the waiting screens, or none
+ */
 const waitingScreens = (): Timeline =>
   manipulations.useButtonInput ? [screen("waiting", { mode: "facilitator" }), screen("waiting", { mode: "mri" })] : [];
 
 /**
  * Create the sequence matching the participant with a new partner
- * @param {boolean} runComputeOperation whether to generate the partner's behavior
- * @return {Timeline}
+ * @param {boolean} runComputeOperation whether to run the model that generates the partner's choices
+ * from the participant's stage one choices
+ * @return {Timeline} the instructions, loading and loaded screens
  */
 const matching = (runComputeOperation?: boolean): Timeline => [
   instructions([
@@ -265,17 +256,16 @@ const matching = (runComputeOperation?: boolean): Timeline => [
 
 /**
  * Create the screen previewing the partner's status, if the status is shown in the next stage
- * @param {string} nextPhase the next stage
+ * @param {string} nextPhase the next stage: "phaseOne", "phaseTwo" or "phaseThree"
  * @param {boolean} isEnabled whether the status is shown in the next stage
  * @param {boolean} isPreviewPartnerHighStatus whether the partner has high status
- * @return {Timeline}
+ * @return {Timeline} the preview screen, or none
  */
 const statusPreview = (nextPhase: string, isEnabled: boolean, isPreviewPartnerHighStatus: boolean): Timeline =>
   isEnabled ? [screen("statusPreview", { nextPhase, isPreviewPartnerHighStatus })] : [];
 
 const PRESS_NEXT = "Press 'Next >' to continue.";
 
-// Timeline setup
 const timeline: Timeline = [];
 
 if (manipulations.requireID) {
@@ -286,7 +276,6 @@ if (manipulations.requireID) {
   });
 }
 
-// Set the experiment to run in fullscreen mode
 if (Configuration.features.enableFullscreen) {
   timeline.push({
     type: "fullscreen",
@@ -295,10 +284,9 @@ if (Configuration.features.enableFullscreen) {
   });
 }
 
-// Global loading screen, setup WebR
+// Start WebR and install the R packages
 timeline.push(screen("loading", { state: "default", runComputeSetup: true, runComputeOperation: false }));
 
-// Add controls instructions first if using alternate input scheme
 if (manipulations.useButtonInput) {
   timeline.push(
     instructions([
@@ -347,9 +335,7 @@ if (manipulations.useButtonInput) {
   );
 }
 
-// Add the first set of instructions
 if (manipulations.enableCyberball) {
-  // Cyberball enabled, first Cyberball then Intentions Game
   timeline.push(
     instructions([
       page(
@@ -380,7 +366,6 @@ if (manipulations.enableCyberball) {
     ])
   );
 } else {
-  // Cyberball not enabled, only the Intentions Game
   timeline.push(
     instructions([
       page(
@@ -392,10 +377,8 @@ if (manipulations.enableCyberball) {
   );
 }
 
-// Insert the instructions to select an avatar for use throughout the games
 timeline.push(screen("selection"));
 
-// Insert the status questionnaire if enabled
 if (manipulations.enableSocialStatusQuestionnaire) {
   timeline.push(
     instructions([
@@ -409,13 +392,13 @@ if (manipulations.enableSocialStatusQuestionnaire) {
         PRESS_NEXT
       ),
     ]),
-    // Show a matching sequence for the social partner
+    // Show the participant's generated status
     screen("loading", { state: "social", runComputeOperation: false }),
     screen("loaded", { state: "social" })
   );
 }
 
-// Introduce the status display if it is shown in any stage
+// Introduce the status display with an example practice trial, if the status is shown anywhere
 if (
   manipulations.enableStatusPhaseOne ||
   manipulations.enableStatusPhaseTwo ||
@@ -433,7 +416,6 @@ if (
   });
 }
 
-// Add Cyberball screen if enabled
 if (manipulations.enableCyberball) {
   timeline.push(
     screen("loading", { state: "matchingCyberball" }),
@@ -658,14 +640,12 @@ timeline.push(
   screen("agency")
 );
 
-// Extra questionnaires
 if (manipulations.enableEndingQuestionnaires) {
   timeline.push(screen("screentime"), screen("dass"), screen("demographics"), screen("resources"));
 }
 
 timeline.push(screen("end"));
 
-// Configure and start the experiment
 experiment.start({
   timeline: timeline,
   show_progress_bar: true,

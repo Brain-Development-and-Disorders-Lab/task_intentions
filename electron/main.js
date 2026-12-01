@@ -19,20 +19,21 @@ const DEFAULTS = JSON.parse(fs.readFileSync(path.join(__dirname, "config.default
 
 /**
  * Get the location of `config.json`
- * @return {string}
+ * @return {string} the path of `config.json`
  */
 const getConfigPath = () => {
   if (!app.isPackaged) return path.join(__dirname, "..", "config.json");
   const exe = app.getPath("exe");
+  // On macOS the executable is at `<folder>/Intentions Game.app/Contents/MacOS/Intentions Game`
   const folder = process.platform === "darwin" ? path.resolve(exe, "../../../..") : path.dirname(exe);
   return path.join(folder, "config.json");
 };
 
 /**
  * Read `config.json`, creating it from the defaults if missing, and check each setting against
- * the defaults
+ * the defaults. Throws an error for an unknown section or setting, or a value of the wrong type.
  * @param {string} configPath location of `config.json`
- * @return {{ manipulations: object, features: object }}
+ * @return {{ manipulations: object, features: object }} the defaults, overridden by `config.json`
  */
 const loadConfig = configPath => {
   if (!fs.existsSync(configPath)) {
@@ -106,8 +107,8 @@ app.whenReady().then(() => {
     );
   });
 
-  // Save downloaded files to the Downloads folder without a save dialog, naming the task data
-  // CSV after the experiment
+  // Save downloaded files to the Downloads folder without a save dialog. The task data CSV, saved
+  // by `neurocog` when the experiment finishes, is renamed after the experiment.
   session.defaultSession.on("will-download", (_event, item) => {
     const isTaskData = experimentID && item.getFilename().endsWith(".csv");
     const filename = isTaskData ? `${experimentID}_data.csv` : item.getFilename();
@@ -120,6 +121,7 @@ app.whenReady().then(() => {
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
+      // Passes the settings to the preload script as a command-line argument
       additionalArguments: [`--task-config=${JSON.stringify(config)}`],
     },
   });

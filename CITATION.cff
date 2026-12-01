@@ -5,6 +5,6 @@ authors:
   given-names: "Henry"
   orcid: "https://orcid.org/0000-0002-3481-952X"
 title: "Intentions Game"
-version: 1.7.0
-date-released: 2023-11-20
+version: 1.7.13
+date-released: 2026-03-31
 url: "https://github.com/Brain-Development-and-Disorders-Lab/task_intentions"

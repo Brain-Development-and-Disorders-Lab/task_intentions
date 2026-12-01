@@ -1,80 +1,49 @@
 /**
- * @file `Trial` screen for game interaction trials.
- *
- * This screen manages the core gameplay interactions between participants
- * and their partners. Key features include:
- * - Point distribution options for decision-making
- * - Partner and participant information cards
- * - Trial-specific instructions and feedback
- * - Support for both direct and indirect partner interactions
- *
+ * @file `Trial` screen used by the `playerChoice`, `playerGuess`, and `playerChoice2` stages and their practice
+ * trials. Shows two options for splitting points between the participant and the partner, and passes the selection
+ * to `Handler.option`.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
-// React import
 import React, { FC, ReactElement, useEffect, useMemo, useRef, useState } from "react";
-
-// Logging library
 import consola from "consola";
-
-// UI components
 import { Box, Button, Grid, Heading, Keyboard, Layer, Text } from "grommet";
 import { LinkNext } from "grommet-icons";
 import TextTransition, { presets } from "react-text-transition";
-
-// Custom components
 import Option from "src/view/components/Option";
 import Card from "src/view/components/Card";
 import Status from "src/view/components/Status";
-
-// Custom types
 import type { Screens, TrialState } from "types";
 
-// Declare jsPsych
 declare const jsPsych: any;
 
-// Access theme constants directly
 import { Theme } from "src/theme";
-
-// Configuration
 import { Configuration } from "src/configuration";
-
-// Keyboard bindings
 import { BINDINGS } from "src/bindings";
 
 /**
- * Trial screen component that displays two options and avatar cards for point-splitting decisions
- * or guessing partner's choices. Supports both practice and real trials.
- * @component
- * @param {Screens.Trial} props - Component props
- * @param {string} props.display - Type of trial display ("playerGuess", "playerChoice", "playerChoice2")
- * @param {boolean} props.isPractice - Whether this is a practice trial
- * @param {string} props.answer - The correct answer for guess trials ("Option 1" or "Option 2")
- * @param {Components.Options} props.options - Configuration for the two point-splitting options
- * @param {number} props.trial - Current trial number (1-based)
- * @param {(state: TrialState) => void} props.handler - Callback function when trial completes
- * @returns {ReactElement} Trial screen with options, avatar cards, and points display
+ * Show two point-splitting options with the participant's and partner's cards. In `playerChoice` trials the
+ * participant chooses the split; in `playerGuess` trials the participant guesses the partner's choice.
+ * @param {Screens.Trial} props the trial: `display`, `trial_number`, `isPractice`, `options`, `answer`, `spotlight`,
+ * and `handler`, called with the selected option, the points to record, and the correct answer
+ * @return {ReactElement}
  */
 const Trial: FC<Screens.Trial> = (props: Screens.Trial): ReactElement => {
-  // Get the Experiment instance
   const experiment = window.Experiment;
 
-  // Header state
   let defaultHeader = !props.display.startsWith("playerGuess")
     ? "How will you split the points?"
     : "How will your partner split the points?";
 
-  // Update the header if this is a practice
   if (props.isPractice) {
     defaultHeader = `Practice: ${defaultHeader}`;
   }
 
   const [trialHeader, setTrialHeader] = useState(defaultHeader);
 
-  // Points state
   const [participantPoints, setParticipantPoints] = useState("");
   const [partnerPoints, setPartnerPoints] = useState("");
 
-  // Number of correct answers
+  // Correct guesses so far in this stage
   const initialCorrectCount = jsPsych.data
     .get()
     .filter({
@@ -84,10 +53,8 @@ const Trial: FC<Screens.Trial> = (props: Screens.Trial): ReactElement => {
     .sum();
   const [correctCount, setCorrectCount] = useState(initialCorrectCount);
 
-  // Overlay visibility state
   const [showOverlay, setShowOverlay] = useState(false);
 
-  // Initial trial state
   const initialTrialState: TrialState = {
     hasSelected: false,
     highlightedOptionIndex: 0,
@@ -95,26 +62,24 @@ const Trial: FC<Screens.Trial> = (props: Screens.Trial): ReactElement => {
     answer: props.answer,
   };
 
-  // If this is a practice trial, randomly change the answer
+  // `playerGuess` practice trials use a random answer, either option with equal probability
   if (props.display.startsWith("playerGuess") && props.isPractice) {
     initialTrialState.answer = Math.random() > 0.5 ? "Option 1" : "Option 2";
   }
 
   const [trialState, setTrialState] = useState<TrialState>(initialTrialState);
 
-  // Transition activity state
   const [transitionActive, setTransitionActive] = useState(false);
 
-  // Input blocking state, used during transitions with overlays
+  // Blocks keyboard input once the transition has started
   const [blockInput, setBlockInput] = useState(false);
 
-  // Create references for each Option
   const refs = {
     optionOne: useRef(null),
     optionTwo: useRef(null),
   };
 
-  // Store the option configuration
+  // Points passed to the handler and recorded in the data
   const DEFAULT_POINTS = {
     options: {
       one: {
@@ -128,8 +93,7 @@ const Trial: FC<Screens.Trial> = (props: Screens.Trial): ReactElement => {
     },
   };
 
-  // Store a completely separate configuration for the display of the points,
-  // for the purpose of adjustment in 'playerGuess' trials
+  // Points shown on screen. These differ from the recorded points only in `playerGuess` trials with model output
   const displayPoints = {
     options: {
       one: {
@@ -143,64 +107,60 @@ const Trial: FC<Screens.Trial> = (props: Screens.Trial): ReactElement => {
     },
   };
 
-  // Use data from the API if available
+  // In `playerGuess` trials, use the partner choices generated by the model during matching, indexed by trial
+  // number. Each choice has the points `ppt1`, `par1`, `ppt2`, `par2` and the chosen option `Ac`.
   if (props.display === "playerGuess") {
     if (experiment.getState().get("partnerChoices").length > 0) {
-      // Update the values stored for the points
       const partnerChoices = experiment.getState().get("partnerChoices");
-      // 'PARd' -> partner decisions
       const trialData = partnerChoices[props.trial_number - 1];
 
-      // Switch participant and partner points
+      // Shown points take `par*` as the participant's points and `ppt*` as the partner's
       displayPoints.options.one.participant = trialData["par1"];
       displayPoints.options.one.partner = trialData["ppt1"];
       displayPoints.options.two.participant = trialData["par2"];
       displayPoints.options.two.partner = trialData["ppt2"];
 
-      // Update default points
+      // Recorded points take `ppt*` as the participant's points and `par*` as the partner's
       DEFAULT_POINTS.options.one.participant = trialData["ppt1"];
       DEFAULT_POINTS.options.one.partner = trialData["par1"];
       DEFAULT_POINTS.options.two.participant = trialData["ppt2"];
       DEFAULT_POINTS.options.two.partner = trialData["par2"];
 
-      // Update the correct answer (from `Ac`)
+      // The partner's choice is the correct answer
       trialState.answer = trialData["Ac"] === 1 ? "Option 1" : "Option 2";
     } else {
       consola.warn(`'playerGuess' trial state data incomplete, using defaults`);
     }
   }
 
-  // Partner avatar
+  // Practice trials use a fixed "example" partner avatar
   let partnerAvatar: string;
   if (props.display.toLowerCase().endsWith("practice")) {
     partnerAvatar = "example";
   } else {
-    // Get the global state of the partner avatar
     partnerAvatar = Configuration.avatars.names.partner[experiment.getState().get("partnerAvatar")];
 
-    // Update state to refresh partner avatar at next match screen
+    // Tell the next `loaded` screen (`matchingIntentions`) to move to the next partner avatar
     if (experiment.getState().get("refreshPartner") === false) {
       experiment.getState().set("refreshPartner", true);
     }
   }
 
-  // Initialize participant and partner statuses
+  // The participant's status is the same in every trial. The partner's status is the Cyberball low status in practice
+  // trials, otherwise the high or low status for the current stage, as set by the `isPartnerHighStatusPhase*`
+  // manipulations.
   const participantStatus = experiment.getState().get("participantDefaultStatus"); // Default for all trials
   let partnerStatus = experiment.getState().get("partnerCyberballLowStatus"); // Default to the Cyberball low status
   if (!props.isPractice) {
-    // Apply the status manipulations for this stage
     if (props.display === "playerChoice") {
-      // Phase One: If `isHighStatusPhaseOne` is true, then the participant is low status and the partner is high status
       partnerStatus = Configuration.manipulations.isPartnerHighStatusPhaseOne
         ? experiment.getState().get("partnerOneHighStatus")
         : experiment.getState().get("partnerOneLowStatus");
     } else if (props.display === "playerGuess") {
-      // Phase Two: If `isHighStatusPhaseTwo` is true, then the participant is low status and the partner is high status
       partnerStatus = Configuration.manipulations.isPartnerHighStatusPhaseTwo
         ? experiment.getState().get("partnerTwoHighStatus")
         : experiment.getState().get("partnerTwoLowStatus");
     } else if (props.display === "playerChoice2") {
-      // Phase Three: If `isHighStatusPhaseThree` is true, then the participant is low status and the partner is high status
       partnerStatus = Configuration.manipulations.isPartnerHighStatusPhaseThree
         ? experiment.getState().get("partnerThreeHighStatus")
         : experiment.getState().get("partnerThreeLowStatus");
@@ -208,23 +168,14 @@ const Trial: FC<Screens.Trial> = (props: Screens.Trial): ReactElement => {
   }
 
   /**
-   * Handles the selection of an option during a trial
-   * @param {("Option 1" | "Option 2")} option - The selected option identifier
-   * @description
-   * This function manages the logic when a player selects an option during a trial:
-   * - For guess trials:
-   *   - In practice mode, may randomly change the correct answer (20% chance)
-   *   - Updates points based on the correct answer
-   * - For choice trials:
-   *   - Updates points based on the selected option
-   * - Updates participant and partner point displays
-   * - Tracks correct answer count
-   * - Updates trial state
-   * - Either transitions to next trial or shows practice overlay
+   * Select an option, show the resulting points on the cards, and update the correct count. Then start the
+   * transition, or show the practice overlay on practice trials when `enableTutorialOverlay` is enabled. In guess
+   * trials the cards show the points of the partner's choice, not the participant's guess. Does nothing once an
+   * option is selected.
+   * @param {"Option 1" | "Option 2"} option the selected option
    */
   const handleOptionClick = (option: "Option 1" | "Option 2") => {
     if (!trialState.hasSelected) {
-      // Update the selection state
       setTrialState(trialState => ({
         ...trialState,
         selectedOption: option,
@@ -232,43 +183,35 @@ const Trial: FC<Screens.Trial> = (props: Screens.Trial): ReactElement => {
         hasSelected: true,
       }));
 
-      // Points to apply
       let participantPoints: string;
       let partnerPoints: string;
 
-      // Check what Phase is running
       if (props.display.toLowerCase().includes("guess")) {
-        // Participant points
         participantPoints =
           trialState.answer === "Option 1"
             ? displayPoints.options.one.participant.toString()
             : displayPoints.options.two.participant.toString();
 
-        // Partner points
         partnerPoints =
           trialState.answer === "Option 1"
             ? displayPoints.options.one.partner.toString()
             : displayPoints.options.two.partner.toString();
       } else {
-        // 'playerChoice' trials simply update the points as required
-        // Participant points
         participantPoints =
           option === "Option 1"
             ? displayPoints.options.one.participant.toString()
             : displayPoints.options.two.participant.toString();
 
-        // Partner points
         partnerPoints =
           option === "Option 1"
             ? displayPoints.options.one.partner.toString()
             : displayPoints.options.two.partner.toString();
       }
 
-      // Update the point totals
       setParticipantPoints(participantPoints);
       setPartnerPoints(partnerPoints);
 
-      // Sum the number of correct answers for the phase
+      // Add this trial to the correct guesses recorded so far
       const correctCountInitial = jsPsych.data
         .get()
         .filter({
@@ -284,91 +227,74 @@ const Trial: FC<Screens.Trial> = (props: Screens.Trial): ReactElement => {
       }
 
       if (!props.isPractice || !Configuration.features.enableTutorialOverlay) {
-        // Begin the transition to the next trial
         setTransitionActive(true);
       } else {
-        // Display the overlay
         setShowOverlay(props.isPractice);
       }
     }
   };
 
   /**
-   * Helper function to end the trial
-   * Updates transition state, calls handler with selection data, and resets trial state
+   * Pass the selected option, the recorded points, and the correct answer to the handler, which ends the trial
    */
   const endTrial = (): void => {
-    // Update the transition activity state
     setTransitionActive(false);
 
-    // Bubble the selection handler with selection and answer
     props.handler(trialState.selectedOption, DEFAULT_POINTS, trialState.answer);
 
-    // Reset the trial state
     setTrialState(initialTrialState);
   };
 
   /**
-   * Transition function to end the trial
+   * Animate the end of the trial, then call `endTrial`. Choice trials hide the unselected option after 250 ms and the
+   * selected option 1500 ms later. Guess trials colour the selected option green or red after 250 ms and hide both
+   * options 1500 ms later. The trial ends 2250 ms after the transition starts.
    */
   const transition = () => {
-    // Block all submit input events
     setBlockInput(true);
 
-    // Hide the overlay if shown
     setShowOverlay(false);
 
-    // Get the references to the nodes
     const optionOneNode = refs.optionOne.current as unknown as HTMLElement;
     const optionTwoNode = refs.optionTwo.current as unknown as HTMLElement;
 
-    // Disable all pointer events
+    // Ignore clicks during the animation
     if (optionOneNode && optionTwoNode) {
       optionOneNode.style.pointerEvents = "none";
       optionTwoNode.style.pointerEvents = "none";
     }
 
-    // Get the selected node object
     const selectedNode = trialState.selectedOption === "Option 1" ? optionOneNode : optionTwoNode;
     const unselectedNode = selectedNode === optionOneNode ? optionTwoNode : optionOneNode;
     const correctSelection = trialState.selectedOption === trialState.answer;
 
-    // Check the stage of the trial
     switch (props.display) {
-      // Simple choice of the player
       case "playerChoice":
       case "playerChoicePractice":
       case "playerChoice2": {
-        // Timeout to change the opacity of the options
         window.setTimeout(() => {
-          // Hide the unselected option
           unselectedNode.style.opacity = "0";
 
           window.setTimeout(() => {
-            // Hide the selected option
             selectedNode.style.opacity = "0";
           }, 1500);
 
-          // Set a timeout for continuing
           window.setTimeout(() => {
-            // Reset the styling
             optionOneNode.style.opacity = "1";
             optionTwoNode.style.opacity = "1";
             optionOneNode.style.pointerEvents = "auto";
             optionTwoNode.style.pointerEvents = "auto";
 
-            // Update the point values to trigger animation
+            // Clear the points so the cards animate on the next trial
             setParticipantPoints("");
             setPartnerPoints("");
 
-            // End the trial
             endTrial();
           }, 2000);
         }, 250);
         break;
       }
 
-      // Player guessing partner choices, show feedback
       case "playerGuess":
       case "playerGuessPractice": {
         if (correctSelection) {
@@ -377,17 +303,12 @@ const Trial: FC<Screens.Trial> = (props: Screens.Trial): ReactElement => {
           setTrialHeader("You chose incorrectly.");
         }
 
-        // Timeout to change the color of the selected answer
-        // and the opacity of the unselected answer
         window.setTimeout(() => {
-          // Set the background of the two options
-          // depending on the correct selection
           selectedNode.style.background = correctSelection
             ? Theme.global.colors.correct
             : Theme.global.colors.incorrect;
 
           window.setTimeout(() => {
-            // Hide the options before trial end
             optionOneNode.style.opacity = "0";
             optionTwoNode.style.opacity = "0";
 
@@ -395,22 +316,18 @@ const Trial: FC<Screens.Trial> = (props: Screens.Trial): ReactElement => {
             optionTwoNode.style.background = Theme.global.colors.optionBackground;
           }, 1500);
 
-          // Set a timeout to reset view and end the trial
           window.setTimeout(() => {
-            // Reset the styling
             optionOneNode.style.opacity = "1";
             optionTwoNode.style.opacity = "1";
             optionOneNode.style.pointerEvents = "auto";
             optionTwoNode.style.pointerEvents = "auto";
 
-            // Update the point values to trigger animation
+            // Clear the points so the cards animate on the next trial
             setParticipantPoints("");
             setPartnerPoints("");
 
-            // Reset the header state
             setTrialHeader(defaultHeader);
 
-            // End the trial
             endTrial();
           }, 2000);
         }, 250);
@@ -420,20 +337,19 @@ const Trial: FC<Screens.Trial> = (props: Screens.Trial): ReactElement => {
   };
 
   /**
-   * Handle keyboard input from user interaction
-   * @param {React.KeyboardEvent<HTMLElement>} event Keyboard input event
+   * Handle the button box keys when `useButtonInput` is enabled. `PREVIOUS` and `NEXT` move the highlight between the
+   * options, and `SELECT` selects the highlighted option or, once selected, starts the transition.
+   * @param {React.KeyboardEvent<HTMLElement>} event the key press
    */
   const inputHandler = (event: React.KeyboardEvent<HTMLElement>) => {
-    // Disable keyboard input if not enabled in configuration or if transition active
     if (!Configuration.manipulations.useButtonInput || blockInput || transitionActive) return;
 
-    // Avoid holding the key down
+    // Ignore auto-repeat from a held key
     if (event.repeat) return;
     event.preventDefault();
 
     if (event.key.toString() === BINDINGS.NEXT || event.key.toString() === BINDINGS.PREVIOUS) {
       if (!trialState.hasSelected) {
-        // Update the state based on the keypress
         if (trialState.highlightedOptionIndex === 0) {
           setTrialState(trialState => ({
             ...trialState,
@@ -450,16 +366,14 @@ const Trial: FC<Screens.Trial> = (props: Screens.Trial): ReactElement => {
       }
     } else if (event.key.toString() === BINDINGS.SELECT) {
       if (!trialState.hasSelected) {
-        // Complete the option selection
         handleOptionClick(trialState.highlightedOptionIndex === 0 ? "Option 1" : "Option 2");
       } else {
-        // Run the transition to the next trial
         transition();
       }
     }
   };
 
-  // Memoized overlay content
+  // Feedback shown after a practice selection when `enableTutorialOverlay` is enabled
   const overlayContent = useMemo((): ReactElement => {
     switch (props.display) {
       case "playerGuess":
@@ -477,7 +391,6 @@ const Trial: FC<Screens.Trial> = (props: Screens.Trial): ReactElement => {
               points.
             </Text>
 
-            {/* Continue button */}
             <Box
               margin={"none"}
               pad={"none"}
@@ -498,7 +411,6 @@ const Trial: FC<Screens.Trial> = (props: Screens.Trial): ReactElement => {
                 icon={<LinkNext />}
                 reverse
                 onClick={() => {
-                  // Invoke the inter-trial transition
                   transition();
                 }}
               />
@@ -506,7 +418,6 @@ const Trial: FC<Screens.Trial> = (props: Screens.Trial): ReactElement => {
           </Box>
         );
       }
-      // Simple choice of the player
       case "playerChoice":
       case "playerChoicePractice":
       case "playerChoice2":
@@ -525,7 +436,6 @@ const Trial: FC<Screens.Trial> = (props: Screens.Trial): ReactElement => {
               points.
             </Text>
 
-            {/* Continue button */}
             <Box
               margin={"none"}
               pad={"none"}
@@ -547,7 +457,6 @@ const Trial: FC<Screens.Trial> = (props: Screens.Trial): ReactElement => {
                 icon={<LinkNext />}
                 reverse
                 onClick={() => {
-                  // Invoke the inter-trial transition
                   transition();
                 }}
               />
@@ -558,10 +467,9 @@ const Trial: FC<Screens.Trial> = (props: Screens.Trial): ReactElement => {
     }
   }, [trialState.selectedOption]);
 
-  // Invoke the transition if the transition is active and an option has been selected
+  // Start the transition after a selection when the practice overlay is not shown
   useEffect(() => {
     if (transitionActive && trialState.hasSelected) {
-      // Invoke the transition
       transition();
     }
   }, [transitionActive]);
@@ -569,7 +477,7 @@ const Trial: FC<Screens.Trial> = (props: Screens.Trial): ReactElement => {
   return (
     <Keyboard onKeyDown={inputHandler} target={"document"}>
       <Box align="center" justify="center" fill>
-        {/* Status component - display in practice cases only if the spotlight functionality is enabled */}
+        {/* Spotlight on the status bar, with a message. Continue ends the trial, recording "Option 1" */}
         {props.isPractice && props.spotlight?.enabled === true && props.spotlight.target === "status" && (
           <>
             <Box
@@ -642,7 +550,7 @@ const Trial: FC<Screens.Trial> = (props: Screens.Trial): ReactElement => {
           </>
         )}
 
-        {/* Status component - display if enabled for this phase and not a practice trial */}
+        {/* Status bar, in the stages where `enableStatusPhase*` is enabled */}
         {!props.isPractice &&
           ((props.display === "playerChoice" && Configuration.manipulations.enableStatusPhaseOne) ||
             (props.display === "playerGuess" && Configuration.manipulations.enableStatusPhaseTwo) ||
@@ -673,7 +581,6 @@ const Trial: FC<Screens.Trial> = (props: Screens.Trial): ReactElement => {
             {trialHeader}
           </Heading>
 
-          {/* Participant's Avatar */}
           <Card
             gridArea="playerArea"
             name="You"
@@ -681,7 +588,6 @@ const Trial: FC<Screens.Trial> = (props: Screens.Trial): ReactElement => {
             avatar={Configuration.avatars.names.participant[experiment.getState().get("participantAvatar")]}
           />
 
-          {/* Choices */}
           <Box gridArea="choiceArea" gap="small">
             <Box
               ref={refs.optionOne}
@@ -724,10 +630,9 @@ const Trial: FC<Screens.Trial> = (props: Screens.Trial): ReactElement => {
             </Box>
           </Box>
 
-          {/* Partner's Avatar */}
           <Card gridArea="partnerArea" name="Partner" points={partnerPoints} avatar={partnerAvatar} />
 
-          {/* Counter for correct guesses */}
+          {/* Correct guesses counter, guess trials only */}
           {props.display.startsWith("playerGuess") && (
             <Box direction="row" justify="center" margin="xsmall" gridArea="gridFooter">
               <Heading level={2} size="auto" margin="xsmall">
@@ -746,7 +651,6 @@ const Trial: FC<Screens.Trial> = (props: Screens.Trial): ReactElement => {
                 <Heading margin="xsmall" level="2">
                   Practice
                 </Heading>
-                {/* Display the overlay content */}
                 {overlayContent}
               </Box>
             </Layer>

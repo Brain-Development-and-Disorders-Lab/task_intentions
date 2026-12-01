@@ -1,62 +1,44 @@
 /**
- * @file `Loaded` screen to confirm completion of loading process.
- *
- * This screen displays the newly assigned partner avatar to participants
- * at the start of each game phase. Key features include:
- * - Partner avatar presentation
- * - Unique partner assignment per phase
- * - State management for partner tracking
- * - Consistent partner identity across sessions
- *
+ * @file `Loaded` screen, shown after a `loading` screen. Shows the matched partner or partners, or the participant's
+ * social standing.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
-// React import
 import React, { FC, ReactElement } from "react";
-
-// Grommet UI components
 import { Box, Button, Heading, Layer, Paragraph, WorldMap } from "grommet";
 import { LinkNext } from "grommet-icons";
 import Status from "src/view/components/Status";
 import Avatar from "boring-neutral-avatars";
-
-// Custom types
 import type { Screens } from "types";
-
-// Logging library
 import consola from "consola";
-
-// Configuration
 import { Configuration } from "src/configuration";
-
-// Utility functions
 import { generatePartnerID } from "src/util";
 
 /**
- * @summary Generate a 'Loaded' screen containing a card with the partner avatar for the subsequent phase of the game
- * @param {Screens.Loaded} props Component props
- * @return {ReactElement} 'Loaded' screen with partner avatar and success message
+ * Show the result of the preceding loading screen, depending on `state`:
+ * - `matchingIntentions`: the partner's avatar. If `refreshPartner` is set (by a non-practice trial), the partner
+ *   avatar index moves to the next partner, returning to the first after the last.
+ * - `matchingCyberball`: two avatars, using new random IDs stored as `cyberballPartnerAID` and `cyberballPartnerBID`.
+ * - `social`: the participant's status bar, with a Continue button that calls the handler.
+ * - otherwise: a completion message.
+ * The `social` state is ended by the participant. The others are ended by the timeout set in `ScreenPropFactory`.
+ * @param {Screens.Loaded} props `state` and, for the `social` state, `handler`
+ * @return {ReactElement}
  */
 const Loaded: FC<Screens.Loaded> = (props: Screens.Loaded): ReactElement => {
-  // Get the current partner avatar
   const experiment = window.Experiment;
   const currentPartner = experiment.getState().get("partnerAvatar");
   const state = props.state;
 
   if (state === "matchingIntentions") {
-    // Increment the partner avatar value
     if (experiment.getState().get("refreshPartner") === true) {
-      // Ensure we keep the index in range
       if (currentPartner + 1 === Configuration.avatars.names.partner.length) {
-        // Reset partner to first avatar, ideally we don't want to be here
         consola.warn("Original partner used");
         experiment.getState().set("partnerAvatar", 0);
       } else {
-        // We can safely go ahead and increment the index
         experiment.getState().set("partnerAvatar", currentPartner + 1);
       }
     }
 
-    // Get the updated partner avatar
     const partnerAvatar = experiment.getState().get("partnerAvatar");
 
     return (

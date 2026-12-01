@@ -1,12 +1,10 @@
 /**
- * @file 'Compute' class tests
+ * @file Tests for the `Compute` class, with WebR mocked.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
 
-// Import the Compute class
 import Compute from "src/classes/Compute";
 
-// Import configuration
 import { Configuration } from "src/configuration";
 
 // Mock WebR

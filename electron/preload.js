@@ -6,6 +6,7 @@
  */
 const { contextBridge, ipcRenderer } = require("electron");
 
+// Settings passed by the main process in `additionalArguments`
 const argument = process.argv.find(arg => arg.startsWith("--task-config="));
 
 contextBridge.exposeInMainWorld("electron", {

@@ -1,26 +1,22 @@
 /**
- * @file Utility functions for testing workflow. Used to pre-configure some
- * classes and components, defines custom render function.
+ * @file Test helpers: trial parameters, a `Handler` with default data, and a `render` function
+ * that wraps components in the task theme.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
 
-// React import
 import { ReactElement } from "react";
 
-// Testing utilities
 import { render, RenderOptions, RenderResult } from "@testing-library/react";
 import TestWrapper from "./TestWrapper";
 
-// Handler class
 import Handler from "src/classes/Handler";
 
-// Custom types
 import { Display, IntentionsNode } from "types";
 
 /**
- * Generate a Trial configuration for test use
- * @param {Display} display the display type being tested
- * @return {any}
+ * Create trial parameters with default values
+ * @param {Display} display the screen being tested
+ * @return {IntentionsNode} the trial parameters
  */
 export const getTrialConfiguration = (display: Display): IntentionsNode => {
   return {
@@ -42,9 +38,9 @@ export const getTrialConfiguration = (display: Display): IntentionsNode => {
 };
 
 /**
- * Generate a Handler instance for test use
- * @param {Display} display the display type being tested
- * @return {any}
+ * Create a `Handler` with default trial data and a callback that does nothing
+ * @param {Display} display the screen being tested
+ * @return {Handler} the handler
  */
 export const getHandler = (display: Display): Handler => {
   return new Handler(
@@ -106,7 +102,12 @@ export const getHandler = (display: Display): Handler => {
   );
 };
 
-// Custom rendering function to place everything inside of the 'TestWrapper' component
+/**
+ * Render a React element inside `TestWrapper`
+ * @param {ReactElement} ui the element to render
+ * @param {Omit<RenderOptions, "wrapper">} options other render options
+ * @return {RenderResult} the render result
+ */
 const customRender = (ui: ReactElement, options?: Omit<RenderOptions, "wrapper">): RenderResult =>
   render(ui, { wrapper: TestWrapper, ...options });
 

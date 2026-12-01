@@ -1,21 +1,14 @@
 /**
- * @file Tests for the DASS questionnaire component.
- *
- * Tests the DASS component's rendering, navigation, and response handling
- * for both adult and adolescent versions.
- *
+ * @file Tests for the `DASS` screen, adult and adolescent versions.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
 
-// React testing utilities
 import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom";
 
-// Component to test
 import DASS from "src/view/screens/Questionnaires/DASS";
 
-// Test utilities
 import TestWrapper from "test/utils/TestWrapper";
 
 describe("DASS Component", () => {

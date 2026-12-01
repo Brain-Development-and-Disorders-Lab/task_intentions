@@ -13,13 +13,14 @@ module.exports = {
   plugins: [
     new HtmlWebpackPlugin({ title: "Intentions Game" }),
     // WebR runtime from the `webr` package, so it matches the bundled WebR API, and the R
-    // package binaries
+    // package binaries. Used when `useOfflinePackages` is enabled.
     new CopyPlugin({
       patterns: [
         {
           from: "node_modules/webr/dist",
           to: "webr/",
           globOptions: {
+            // Files the task does not load at runtime
             ignore: [
               "**/*.map",
               "**/*.d.ts",
@@ -53,6 +54,7 @@ module.exports = {
         test: /\.css$/i,
         use: ["style-loader", "css-loader"],
       },
+      // Parse the trial spreadsheets into an array of row objects, with numbers converted
       {
         test: /\.csv$/,
         loader: "csv-loader",
@@ -66,6 +68,7 @@ module.exports = {
   },
   resolve: {
     extensions: [".tsx", ".ts", ".js"],
+    // Allow imports relative to the repository root, such as `src/configuration`
     modules: [path.resolve(__dirname, "./"), "node_modules"],
   },
   output: {

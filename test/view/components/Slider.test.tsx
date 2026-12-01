@@ -1,14 +1,11 @@
 /**
- * @file 'Slider' component tests
+ * @file Tests for the `Slider` component.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
-
-// Test utilities
 
 import "@testing-library/jest-dom";
 import { render, screen, waitFor } from "@testing-library/react";
 
-// React
 import React from "react";
 
 // Slider component

@@ -1,45 +1,33 @@
 /**
- * @file `Status` screen for collecting social status information.
- *
- * This screen collects participants' social status information using
- * numeric inputs and Likert scales. Key features include:
- * - Two-page questionnaire design
- * - Numeric input fields for social metrics
- * - Radio button Likert scales for frequency questions
- * - Response validation before proceeding
- *
+ * @file Social status questionnaire screen (`status`), shown when `enableSocialStatusQuestionnaire` is enabled. Asks
+ * about friends, party invitations, mean treatment, and social media followers over two pages, and passes the
+ * answers to `Handler.status`.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
-// React import
 import React, { FC, ReactElement, useState } from "react";
-
-// Grommet UI components
 import { Box, Button, Paragraph, TextInput, RadioButtonGroup, Heading } from "grommet";
 import { LinkNext } from "grommet-icons";
-
-// Custom types
 import type { Screens } from "types";
 
 /**
- * @summary Generate a 'Status' screen component with two pages for collecting social status information
- * @param {Screens.Status} props Component props containing:
- *  - handler: {(closeFriends: number, partyInvitations: number, meanPeople: number, socialMediaFollowers: number, socialMediaFollowing: number) => void} Callback function when participant continues
- * @return {ReactElement} 'Status' screen with two pages of questions
+ * Show the social status questions over two pages. Each page requires all answers before continuing. Number
+ * inputs that are not integers are passed as 0.
+ * @param {Screens.Status} props `handler`, called with the number of close friends, party invitations (0-7), mean
+ * treatment (0-7), followers, and following
+ * @return {ReactElement}
  */
 const Status: FC<Screens.Status> = (props: Screens.Status): ReactElement => {
-  // Page state
   const [currentPage, setCurrentPage] = useState(1);
 
-  // Page 1 data
+  // Page 1 answers. -1 means unanswered
   const [closeFriends, setCloseFriends] = useState("");
   const [partyInvitations, setPartyInvitations] = useState(-1);
   const [meanPeople, setMeanPeople] = useState(-1);
 
-  // Page 2 data
+  // Page 2 answers
   const [socialMediaFollowers, setSocialMediaFollowers] = useState("");
   const [socialMediaFollowing, setSocialMediaFollowing] = useState("");
 
-  // Render page 1
   if (currentPage === 1) {
     return (
       <Box
@@ -74,7 +62,6 @@ const Status: FC<Screens.Status> = (props: Screens.Status): ReactElement => {
             <Box direction="column" align="center" gap="xsmall" width="100%">
               <Box justify="center" align="center" width="100%">
                 <Box direction="column" align="center" gap="xsmall">
-                  {/* Scale labels */}
                   <Box direction="row" justify="between" width="100%" style={{ minWidth: "500px" }}>
                     <Paragraph size="small" margin="none">
                       Never
@@ -84,7 +71,6 @@ const Status: FC<Screens.Status> = (props: Screens.Status): ReactElement => {
                     </Paragraph>
                   </Box>
 
-                  {/* Scale */}
                   <RadioButtonGroup
                     name="party-invitations"
                     direction="row"
@@ -116,7 +102,6 @@ const Status: FC<Screens.Status> = (props: Screens.Status): ReactElement => {
             <Box direction="column" align="center" gap="xsmall" width="100%">
               <Box justify="center" align="center" width="100%">
                 <Box direction="column" align="center" gap="xsmall">
-                  {/* Scale labels */}
                   <Box direction="row" justify="between" width="100%" style={{ minWidth: "500px" }}>
                     <Paragraph size="small" margin="none">
                       Never
@@ -126,7 +111,6 @@ const Status: FC<Screens.Status> = (props: Screens.Status): ReactElement => {
                     </Paragraph>
                   </Box>
 
-                  {/* Scale */}
                   <RadioButtonGroup
                     name="mean-people"
                     direction="row"
@@ -155,10 +139,7 @@ const Status: FC<Screens.Status> = (props: Screens.Status): ReactElement => {
             primary
             color="button"
             label="Continue"
-            disabled={
-              // Disabled until all inputs have values
-              closeFriends.trim() === "" || partyInvitations === -1 || meanPeople === -1
-            }
+            disabled={closeFriends.trim() === "" || partyInvitations === -1 || meanPeople === -1}
             icon={<LinkNext />}
             reverse
             onClick={() => {
@@ -170,7 +151,6 @@ const Status: FC<Screens.Status> = (props: Screens.Status): ReactElement => {
     );
   }
 
-  // Render page 2
   return (
     <Box
       justify={"center"}
@@ -214,10 +194,7 @@ const Status: FC<Screens.Status> = (props: Screens.Status): ReactElement => {
           primary
           color="button"
           label="Submit"
-          disabled={
-            // Disabled until both inputs have values
-            socialMediaFollowers.trim() === "" || socialMediaFollowing.trim() === ""
-          }
+          disabled={socialMediaFollowers.trim() === "" || socialMediaFollowing.trim() === ""}
           icon={<LinkNext />}
           reverse
           onClick={() => {

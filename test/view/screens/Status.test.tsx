@@ -1,21 +1,17 @@
 /**
- * @file 'Status' screen tests
+ * @file Tests for the `Status` screen.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
-// React imports
 import React from "react";
 
-// Test utilities
 import { waitFor, screen, act, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom";
 
-// Custom render function
 import { render } from "test/utils/functions";
 
 // Wrapper component
 import Wrapper from "src/view/components/Wrapper";
 
-// Custom types
 import { Screens } from "types";
 
 test("loads and displays Status screen page 1", async () => {

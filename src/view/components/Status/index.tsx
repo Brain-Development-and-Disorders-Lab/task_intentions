@@ -1,38 +1,24 @@
 /**
- * @file `Status` component for displaying the participant's social status.
- *
- * This component includes a bar with two icons that represent the position
- * of the participant's social status and their partner's social status.
- *
+ * @file `Status` component. A low-to-high bar with markers for the participant's and the partner's social status.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
-// React import
 import React, { FC, ReactElement, useState } from "react";
-
-// Grommet UI components
 import { Box, Text } from "grommet";
-
-// Avatar component
 import Avatar from "boring-neutral-avatars";
-
-// Custom types
 import type { AvatarStyles, Components } from "types";
-
-// Configuration
 import { Configuration } from "src/configuration";
 
 /**
- * @summary Generate a 'Status' component that displays social status positions
- * @param {Components.Status} props component props containing:
- *  - participantStatus: {number} Social status value for participant (0-100)
- *  - partnerStatus: {number} Social status value for partner (0-100)
- * @return {ReactElement} 'Status' component with horizontal scale and avatar indicators
+ * Show the status bar. Each marker is placed at its status as a percentage of the bar width. The status values are
+ * read once, when the component mounts.
+ * @param {Components.Status} props `participantStatus` and `partnerStatus` (0-100), `isPractice`, which uses the
+ * "example" partner avatar, and `hidePartner`, which hides the partner marker
+ * @return {ReactElement}
  */
 const Status: FC<Components.Status> = (props: Components.Status): ReactElement => {
   const [participantStatus] = useState(props.participantStatus);
   const [partnerStatus] = useState(props.partnerStatus);
 
-  // Get the global experiment instance to access avatar names
   const experiment = window.Experiment;
   const participantAvatarName = Configuration.avatars.names.participant[experiment.getState().get("participantAvatar")];
   const partnerAvatarName =
@@ -42,7 +28,6 @@ const Status: FC<Components.Status> = (props: Components.Status): ReactElement =
 
   return (
     <Box align="center" direction="column" gap="xsmall" width="medium" margin="small">
-      {/* Avatars and arrows above the bar */}
       <Box width="100%" height="62px" style={{ position: "relative" }} margin={{ bottom: "xsmall" }}>
         {/* Participant avatar and arrow */}
         <Box
@@ -64,7 +49,6 @@ const Status: FC<Components.Status> = (props: Components.Status): ReactElement =
             variant={Configuration.avatars.variant as AvatarStyles}
             colors={Configuration.avatars.colours}
           />
-          {/* Downward arrow */}
           <Box as="svg" width="12px" height="10px" style={{ display: "block" }} margin={{ top: "xxsmall" }}>
             <polygon points="6,10 0,0 12,0" fill="#89C2D9" />
           </Box>
@@ -91,7 +75,6 @@ const Status: FC<Components.Status> = (props: Components.Status): ReactElement =
               variant={Configuration.avatars.variant as AvatarStyles}
               colors={Configuration.avatars.colours}
             />
-            {/* Downward arrow */}
             <Box as="svg" width="12px" height="10px" style={{ display: "block" }} margin={{ top: "xxsmall" }}>
               <polygon points="6,10 0,0 12,0" fill="#89C2D9" />
             </Box>
@@ -99,10 +82,8 @@ const Status: FC<Components.Status> = (props: Components.Status): ReactElement =
         )}
       </Box>
 
-      {/* Solid color bar with rounded corners */}
       <Box width="100%" height="4px" background="#2A6F97" round="small" style={{ position: "relative" }} />
 
-      {/* Scale labels */}
       <Box direction="row" justify="between" width="100%">
         <Text size="xsmall" textAlign="center" weight="bold">
           Low

@@ -1,33 +1,25 @@
 /**
- * @file `Resources` screen for mental health support information.
- *
- * This screen provides participants with mental health resources and support
- * information before completing the experiment. Key features include:
- * - UK mental health resources and organizations
- * - US mental health resources and crisis lines
- * - Navigation between resource pages
- * - Continue button to proceed to completion
- *
+ * @file `Resources` screen, shown after the ending questionnaires. Lists mental health support services on two
+ * pages, UK then US.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
-// React import
 import React, { FC, ReactElement, useState } from "react";
-
-// Grommet UI components
 import { Box, Heading, Button, Text } from "grommet";
 import { LinkNext } from "grommet-icons";
-
-// Custom types
 import type { Screens } from "types";
 
 /**
- * @summary Generate a 'Resources' screen that displays mental health resources
- * @param {Screens.Resources} props Props containing callback function to proceed to next screen
- * @return {ReactElement} Multi-page Resources screen with UK and US mental health information
+ * Show the UK resources, then the US resources
+ * @param {Screens.Resources} props `handler`, called on Continue from the US page
+ * @return {ReactElement}
  */
 const Resources: FC<Screens.Resources> = (props: Screens.Resources): ReactElement => {
   const [currentPage, setCurrentPage] = useState<"uk" | "us">("uk");
 
+  /**
+   * UK resources page, with a Next button to the US page
+   * @return {ReactElement}
+   */
   const UKResources = () => (
     <Box justify="center" align="center" gap="xxsmall" fill>
       <Heading level="2" textAlign="center" margin="xsmall">
@@ -128,6 +120,10 @@ const Resources: FC<Screens.Resources> = (props: Screens.Resources): ReactElemen
     </Box>
   );
 
+  /**
+   * US resources page, with a Continue button that calls the handler
+   * @return {ReactElement}
+   */
   const USResources = () => (
     <Box justify="center" align="center" gap="xxsmall" fill>
       <Heading level="2" textAlign="center" margin="xsmall">

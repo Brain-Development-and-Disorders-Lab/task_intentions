@@ -1,5 +1,5 @@
 /**
- * @file 'ScreenPropFactory' class tests
+ * @file Tests for the `ScreenPropFactory` class.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
 
@@ -22,7 +22,6 @@ window.MessageChannel = jest.fn().mockImplementation(() => {
 });
 import ScreenPropFactory from "src/classes/factories/ScreenPropFactory";
 
-// Import utility functions
 import { getHandler, getTrialConfiguration } from "test/utils/functions";
 
 test("generate props for Agency screen", async () => {

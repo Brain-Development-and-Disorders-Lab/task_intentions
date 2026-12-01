@@ -1,38 +1,24 @@
 /**
- * @file `Demographics` screen for collecting demographic information.
- *
- * This screen collects participants' demographic information using
- * various input types. Key features include:
- * - Multi-page questionnaire design
- * - Age input field
- * - Gender identity selection with version-specific options
- * - Ethnicity selection with text input for "other"
- * - Household income selection
- * - Education level selection
- * - Social media usage questions
- * - Response validation before proceeding
- *
+ * @file `Demographics` questionnaire screen, one of the ending questionnaires. Asks for age, gender identity,
+ * ethnicity, household income, education, and social media use over four pages, and passes the answers to
+ * `Handler.demographics`.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
-// React import
 import React, { FC, ReactElement, useState } from "react";
-
-// Grommet UI components
 import { Box, Button, Paragraph, TextInput, RadioButtonGroup, Heading, CheckBox, Select } from "grommet";
 import { LinkNext } from "grommet-icons";
-
-// Custom types
 import type { Screens } from "types";
 
 /**
- * @summary Generate a 'Demographics' screen component with multiple pages for collecting demographic information
- * @param {Screens.Demographics} props Component props containing:
- *  - version: "adult" | "adolescent" - Determines question wording and options
- *  - handler: {(responses: DemographicsResponses) => void} Callback function when participant continues
- * @return {ReactElement} 'Demographics' screen with multiple pages of questions
+ * Show the demographics questions over four pages. Pages 1-3 require an answer to each question before continuing;
+ * page 4 (social media platforms) is optional.
+ * @param {Screens.Demographics} props `version`, `adult` or `adolescent`, which sets the gender and education options
+ * and the education question, and `handler`. The handler is called with: age (0 if not a number), gender identity
+ * (the self-description if given), ethnicity (the description for "Other ethnic group"), household income, education,
+ * daily social media use, and the selected platforms and any other platforms as a comma-separated string.
+ * @return {ReactElement}
  */
 const Demographics: FC<Screens.Demographics> = (props: Screens.Demographics): ReactElement => {
-  // Page state
   const [currentPage, setCurrentPage] = useState(1);
 
   // Page 1 data
@@ -53,7 +39,6 @@ const Demographics: FC<Screens.Demographics> = (props: Screens.Demographics): Re
   const [socialMediaPlatforms, setSocialMediaPlatforms] = useState<string[]>([]);
   const [socialMediaOther, setSocialMediaOther] = useState("");
 
-  // Gender identity options based on version
   const genderOptions =
     props.version === "adult"
       ? [
@@ -75,7 +60,6 @@ const Demographics: FC<Screens.Demographics> = (props: Screens.Demographics): Re
           { label: "Prefer to self-describe", value: "Prefer to self-describe" },
         ];
 
-  // Education options based on version
   const educationOptions =
     props.version === "adult"
       ? [
@@ -96,7 +80,6 @@ const Demographics: FC<Screens.Demographics> = (props: Screens.Demographics): Re
           { label: "Other", value: "Other" },
         ];
 
-  // Social media platforms
   const platformOptions = [
     "Facebook",
     "Instagram",
@@ -114,7 +97,6 @@ const Demographics: FC<Screens.Demographics> = (props: Screens.Demographics): Re
     "Threads",
   ];
 
-  // Render page 1
   if (currentPage === 1) {
     return (
       <Box
@@ -186,7 +168,6 @@ const Demographics: FC<Screens.Demographics> = (props: Screens.Demographics): Re
     );
   }
 
-  // Render page 2
   if (currentPage === 2) {
     return (
       <Box
@@ -272,7 +253,6 @@ const Demographics: FC<Screens.Demographics> = (props: Screens.Demographics): Re
     );
   }
 
-  // Render page 3
   if (currentPage === 3) {
     return (
       <Box
@@ -331,7 +311,6 @@ const Demographics: FC<Screens.Demographics> = (props: Screens.Demographics): Re
     );
   }
 
-  // Render page 4
   return (
     <Box
       justify={"center"}
@@ -348,7 +327,6 @@ const Demographics: FC<Screens.Demographics> = (props: Screens.Demographics): Re
         Which social media platforms do you use? (Check all that apply)
       </Paragraph>
       <Box direction="row" gap="medium" justify="center" style={{ maxHeight: "300px", overflowY: "auto" }}>
-        {/* Left column */}
         <Box gap="xsmall">
           {platformOptions.slice(0, Math.ceil(platformOptions.length / 2)).map(platform => (
             <CheckBox
@@ -366,7 +344,6 @@ const Demographics: FC<Screens.Demographics> = (props: Screens.Demographics): Re
           ))}
         </Box>
 
-        {/* Right column */}
         <Box gap="xsmall">
           {platformOptions.slice(Math.ceil(platformOptions.length / 2)).map(platform => (
             <CheckBox

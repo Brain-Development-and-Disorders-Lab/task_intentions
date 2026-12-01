@@ -1,12 +1,10 @@
 /**
- * @file 'Handler' class tests
+ * @file Tests for the `Handler` class.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
 
-// Import the Handler class
 import Handler from "src/classes/Handler";
 
-// Import utility functions
 import { getHandler } from "test/utils/functions";
 
 // Mock jsPsych
@@ -17,7 +15,6 @@ jest.mock("jspsych");
 import { Experiment } from "neurocog";
 jest.mock("neurocog");
 
-// Custom types
 import { RecursivePartial } from "types";
 
 // Setup the Experiment instances

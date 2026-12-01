@@ -1,22 +1,17 @@
 /**
- * @file Test file for the Status component.
+ * @file Tests for the `Status` component.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
 
-// React import
 import React from "react";
 
-// Test utilities
 import { screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 
-// Custom render function
 import { render } from "test/utils/functions";
 
-// Component to test
 import Status from "src/view/components/Status";
 
-// Custom types
 import { Components } from "types";
 
 // Mock the global Experiment object

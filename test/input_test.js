@@ -1,13 +1,15 @@
-// File containing functions to check inputs for `useAlternateInput` mode
-// Usage: Paste into Chrome DevTools console and run `fuzzing();`
-// Note: jsPsych instructions screens will still require manual input to proceed,
-// but the rest of the screens will accept the inputs'
+/**
+ * @file Manual test of `useButtonInput`: sends random button presses to the task. Paste into the
+ * browser developer tools console and run `fuzzing();`. Instructions screens still need manual
+ * input to proceed.
+ * @author Henry Burgess <henry.burgess@wustl.edu>
+ */
 
 /**
- * Send the `BINDINGS.PREVIOUS` keypress to the task
+ * Send a `BINDINGS.PREVIOUS` key press
  */
 const inputPrevious = () => {
-  // Assumption: BINDINGS.PREVIOUS === 1
+  // Assumes `BINDINGS.PREVIOUS` is "1"
   document.dispatchEvent(
     new KeyboardEvent("keydown", {
       key: 1,
@@ -19,10 +21,10 @@ const inputPrevious = () => {
 };
 
 /**
- * Send the `BINDINGS.NEXT` keypress to the task
+ * Send a `BINDINGS.NEXT` key press
  */
 const inputNext = () => {
-  // Assumption: BINDINGS.NEXT === 2
+  // Assumes `BINDINGS.NEXT` is "2"
   document.dispatchEvent(
     new KeyboardEvent("keydown", {
       key: 2,
@@ -34,10 +36,10 @@ const inputNext = () => {
 };
 
 /**
- * Send the `BINDINGS.SUBMIT` keypress to the task
+ * Send a `BINDINGS.SELECT` key press
  */
 const inputSubmit = () => {
-  // Assumption: BINDINGS.SUBMIT === 3
+  // Assumes `BINDINGS.SELECT` is "3"
   document.dispatchEvent(
     new KeyboardEvent("keydown", {
       key: 3,
@@ -49,11 +51,9 @@ const inputSubmit = () => {
 };
 
 /**
- * Fuzzing function to randomly send keypresses to the task
- * every 100ms
+ * Send a random `PREVIOUS`, `NEXT` or `SELECT` key press every 100 ms, until the page is reloaded
  */
 const fuzzing = () => {
-  // Begin passing keyboard input every 100ms
   window.setInterval(() => {
     const key = Math.floor(Math.random() * 3);
     if (key === 0) {

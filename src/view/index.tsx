@@ -1,52 +1,33 @@
 /**
- * @file `View` class implementation for managing React-based experiment screens.
- *
- * This class provides a unified interface for rendering and managing React
- * components within the experiment. Key responsibilities include:
- * - Screen rendering and component mounting
- * - Component cleanup and unmounting
- * - Integration with the experiment timeline
- * - Support for different screen types (practice, experimental, etc.)
- *
+ * @file `View` class, which renders a screen into the jsPsych display element and unmounts it when the trial ends.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
-// React import
 import React from "react";
 import { createRoot, Root } from "react-dom/client";
-
-// Foundational 'Wrapper' component
 import Wrapper from "src/view/components/Wrapper";
-
-// Custom types
 import type { Display, ScreenProps } from "types";
 
 /**
- * @summary 'View' class to abstract the display and clean up of React-based screens
- * used in the game
+ * Renders the screen for one trial using a React root on the given element
  */
 class View {
   private root: Root;
 
   /**
-   * Constructor for the View class
-   * @param {HTMLElement} target the target HTML element
-   * @constructor
+   * @param {HTMLElement} target element to render into, provided by jsPsych
    */
   constructor(target: HTMLElement) {
     this.root = createRoot(target);
   }
 
   /**
-   * Switch between different screens
-   * @param {Display} type the type of screen to display
-   * @param {ScreenProps} props collection of props for that specific
-   * screen
+   * Render a screen, and call `props.callback` after `props.duration` milliseconds if the duration is above 0
+   * @param {Display} type the screen to render
+   * @param {ScreenProps} props the screen props, timeout duration, and timeout callback
    */
   public display(type: Display, props: ScreenProps): void {
-    // Render the 'Wrapper' component
     this.root.render(<Wrapper display={type} props={props.props} />);
 
-    // Set up a timeout to execute the callback
     if (props.duration > 0) {
       setTimeout(() => {
         props.callback();
@@ -55,7 +36,7 @@ class View {
   }
 
   /**
-   * Unmount a React instance from the target element
+   * Unmount the rendered screen
    */
   public unmount(): void {
     this.root.unmount();

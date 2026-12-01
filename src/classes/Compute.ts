@@ -1,35 +1,21 @@
 /**
- * @file `Compute` class for local model computation and partner behavior simulation.
- *
- * This class manages the execution of computational models directly in the browser
- * using WebR, enabling client-side computation of partner behavior models. Key
- * features include:
- * - Local model execution without server dependencies
- * - Integration with experiment data collection
- * - Real-time model parameter updates
- * - Error handling and state management
- * - Offline package support for reliable execution
- *
+ * @file `Compute` class, which runs the R model that generates the stage two partner in the
+ * browser with WebR. The model fits the participant's stage one choices, then picks a partner whose
+ * simulated choices agree with the participant's predicted choices on 30-50% of the stage two trials.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
-// Custom types
 import type { ModelResponse } from "types";
-
-// Logging library
 import consola from "consola";
-
-// Experiment configuration
 import { Configuration } from "src/configuration";
-
-// R runtime library
 import { WebR } from "webr";
 import { WebRDataJsNode } from "webr/dist/webR/robj";
 
-// Locations of the WebR runtime and R package repository, relative to the page
+// Locations of the WebR runtime and R package repository copied into the build by webpack, used
+// when `useOfflinePackages` is enabled
 const OFFLINE_BASE_URL = new URL("webr/", document.baseURI).href;
 const OFFLINE_REPOSITORY_URL = new URL("packages", document.baseURI).href;
 
-// R script to install all required packages from an offline location
+// Installs the R packages and their dependencies from the offline repository
 const INSTALL_PACKAGES = `webr::install("matlab")
 webr::install("codetools")
 webr::install("iterators")
@@ -55,7 +41,7 @@ webr::install("dplyr")
 webr::install("logger")
 `;
 
-// CSV data to inform model
+// Trials of the three stages, by `Phase`. The 54 stage two trials are used to simulate the partners.
 const MODEL_DATA = `,ID,Trial,Option1_PPT,Option1_Partner,Option2_PPT,Option2_Partner,PPTActions,Action,Correct,FixActions,Phase
 1,NA,1,6,6,10,6,2,1,NA,NA,1
 2,NA,2,7,7,10,7,1,1,NA,NA,1
@@ -184,7 +170,8 @@ const MODEL_DATA = `,ID,Trial,Option1_PPT,Option1_Partner,Option2_PPT,Option2_Pa
 125,NA,125,10,5,8,1,1,2,NA,NA,3
 126,NA,126,11,5,9,1,1,2,NA,NA,3`;
 
-// R script performing model operations
+// R model. Defines `model_wrapper`, then simulates the choices of every candidate partner
+// (`precan_df`) when evaluated.
 const FUNCTIONS = `
 # Barnby (2022) Inequality Aversion and Paranoia
 #
@@ -766,43 +753,37 @@ precan_df <- precan_partners(full_data)
 `;
 
 /**
- * @summary Compute class used to run a model locally in the browser using WebR.
+ * Runs the R model in the browser with WebR
  */
 class Compute {
-  // WebR instance used to run the model script
   private webR: WebR;
 
-  // Status of operation
+  // Set once `setup` has finished
   private ready: boolean;
 
   /**
-   * Default constructor
-   * @constructor
+   * Create the WebR instance. Without `useOfflinePackages`, WebR uses its default CDN and package
+   * repository.
    */
   constructor() {
-    // Initialize the WebR instance with additional options for offline functionality
     this.webR = new WebR(
       Configuration.manipulations.useOfflinePackages
         ? {
-            repoUrl: OFFLINE_REPOSITORY_URL, // Used to install packages
-            baseUrl: OFFLINE_BASE_URL, // Used to load WebR
+            repoUrl: OFFLINE_REPOSITORY_URL,
+            baseUrl: OFFLINE_BASE_URL,
           }
         : {}
     );
-
-    // Initialize the status of operation
     this.ready = false;
   }
 
   /**
-   * Setup the computing functionality for WebR
-   * @return {Promise<void>}
+   * Start WebR, install the R packages, and evaluate the model script
+   * @return {Promise<void>} resolves when the model is ready to run
    */
   public async setup(): Promise<void> {
-    // Initialize the WebR instance
     await this.webR.init();
 
-    // Install required packages
     if (Configuration.manipulations.useOfflinePackages) {
       consola.start("Using offline packages...");
       try {
@@ -817,32 +798,31 @@ class Compute {
       consola.success("Online packages installed successfully");
     }
 
-    // Evaluate the R script
     await this.webR.evalR(FUNCTIONS);
     this.ready = true;
   }
 
   /**
-   * Get the status of operation
-   * @return {boolean}
+   * Check whether `setup` has finished
+   * @return {boolean} true once the model is ready to run
    */
   public isReady(): boolean {
     return this.ready;
   }
 
   /**
-   * Utility function to handle a response received from WebR
-   * @param {any[]} data Data returned by R functions
-   * @return {any} Data structure containing reformatting model responses
+   * Convert the list returned by `model_wrapper` into a `ModelResponse`
+   * @param {any[]} data values of the R list: participant parameters, partner parameters, and partner
+   * choices
+   * @return {ModelResponse} the parameters and the partner's choice in each stage two trial
    */
   private parseResponse(data: any[]): ModelResponse {
-    // Get the participant parameters
     const participantParameters = data[0].values;
 
-    // Get the partner parameters, convert string to two floats
+    // The partner parameters are the name of the selected partner's column, "<alpha> <beta>"
     const partnerParameters = [...data[1].values[0].split(" ").map((value: string) => parseFloat(value))];
 
-    // Get the partner actions for following trials
+    // Data frame columns: ppt1, par1, ppt2, par2, Ac
     const partnerChoicesRaw = data[2].values;
     const partnerChoices = [] as ModelResponse["partnerChoices"];
     partnerChoicesRaw[0].values.forEach((_: number, index: number) => {
@@ -863,19 +843,20 @@ class Compute {
   }
 
   /**
-   * Run the R script with the current user responses
-   * @param {any[]} data request parameters
+   * Run the model on the participant's stage one choices
+   * @param {any[]} data one object per stage one trial, with the fields `ID`, `Trial`, `ppt1`,
+   * `par1`, `ppt2`, `par2`, `Ac` and `Phase`
+   * @return {Promise<ModelResponse>} the participant and partner parameters and the partner's choices
    */
   public async submit(data: any[]): Promise<ModelResponse> {
-    // Evaluate the R function and pass in user responses
     const startTime = performance.now();
     const result = await this.webR.evalR(
-      `model_wrapper(fromJSON('${JSON.stringify(data)}'))` // Note: Need to format JSON with " rather than '
+      // The JSON is placed in an R string delimited by ', so it must not contain '
+      `model_wrapper(fromJSON('${JSON.stringify(data)}'))`
     );
     const parsed: WebRDataJsNode = (await result.toJs()) as WebRDataJsNode;
     consola.success(`Compute complete after ${Math.round(performance.now() - startTime)}ms`);
 
-    // Parse the response from the R script
     return this.parseResponse(parsed.values);
   }
 }

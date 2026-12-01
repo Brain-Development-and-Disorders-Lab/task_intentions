@@ -1,47 +1,31 @@
 /**
- * @file `Classification` screen for partner behavior categorization.
- *
- * This screen allows participants to classify their partner's behavior
- * from the previous phase using a structured categorization system. Key features include:
- * - Dropdown menu with predefined classification options
- * - Response validation before proceeding
- * - Integration with experiment data collection
- * - Support for both standard and alternate input modes
- *
+ * @file `Classification` questionnaire screen, shown after stage two. Asks what the partner was trying to do, with
+ * three options, and passes the selected text to `Handler.classification`.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
-// React import
 import React, { FC, ReactElement, useState } from "react";
-
-// Grommet UI components
 import { Box, Button, Paragraph, RadioButtonGroup, Keyboard } from "grommet";
 import { LinkNext } from "grommet-icons";
-
-// Custom types
 import type { Screens } from "types";
-
-// Experiment configuration
 import { Configuration } from "src/configuration";
-
-// Keyboard input bindings
 import { BINDINGS } from "src/bindings";
 
 /**
- * @summary Generate a 'Classification' screen containing radio buttons for participants to classify their partner's behavior
- * @param {Screens.Classification} props Component props containing:
- *  - onContinue: {() => void} Callback function when participant continues
- * @return {ReactElement} 'Classification' screen with radio button options for partner classification
+ * Show the question and options. Continue is enabled once an option is selected.
+ *
+ * With `useButtonInput`, `selectedElementIndex` is the highlighted element (0: options, 1: Continue). `SELECT` on the
+ * options toggles `elementFocused`. While focused, the first `PREVIOUS` or `NEXT` selects the first option, and later
+ * presses move the selection; otherwise they move the highlight.
+ * @param {Screens.Classification} props `handler`, called with the selected option text
+ * @return {ReactElement}
  */
 const Classification: FC<Screens.Classification> = (props: Screens.Classification): ReactElement => {
-  // Configure relevant states
   const [classification, setClassification] = useState("");
   const [continueDisabled, setContinueDisabled] = useState(true);
 
-  // Selected UI element (used for alternate input)
   const [selectedElementIndex, setSelectedElementIndex] = useState(0);
   const [elementFocused, setElementFocused] = useState(false);
 
-  // Classification selected index
   const [classificationIndex, setClassificationIndex] = useState(0);
 
   const partners = [
@@ -51,21 +35,19 @@ const Classification: FC<Screens.Classification> = (props: Screens.Classificatio
   ];
 
   /**
-   * Handle keyboard input from user interaction
-   * @param {React.KeyboardEvent<HTMLElement>} event Keyboard input event
+   * Handle the button box keys when `useButtonInput` is enabled
+   * @param {React.KeyboardEvent<HTMLElement>} event the key press
    */
   const inputHandler = (event: React.KeyboardEvent<HTMLElement>) => {
-    // Disable keyboard input if not enabled in configuration
     if (!Configuration.manipulations.useButtonInput) return;
 
-    // Avoid holding the key down if no element focused
+    // Ignore auto-repeat from a held key
     if (event.repeat) return;
     event.preventDefault();
 
     if (event.key.toString() === BINDINGS.NEXT || event.key.toString() === BINDINGS.PREVIOUS) {
       if (elementFocused && selectedElementIndex === 0) {
         let updatedIndex = classificationIndex;
-        // Radio button group
         if (classification === "") {
           updatedIndex = 0;
         } else if (event.key.toString() === BINDINGS.PREVIOUS) {
@@ -74,10 +56,8 @@ const Classification: FC<Screens.Classification> = (props: Screens.Classificatio
           updatedIndex = classificationIndex + 1 > partners.length - 1 ? classificationIndex : classificationIndex + 1;
         }
 
-        // Enable the continue button
         setContinueDisabled(false);
 
-        // Update state
         setClassification(partners[updatedIndex]);
         setClassificationIndex(updatedIndex);
       } else {
@@ -89,10 +69,8 @@ const Classification: FC<Screens.Classification> = (props: Screens.Classificatio
       }
     } else if (event.key.toString() === BINDINGS.SELECT) {
       if (selectedElementIndex !== 1) {
-        // Focus or unfocus sliders
         setElementFocused(!elementFocused);
       } else if (!continueDisabled) {
-        // Select the `Continue` button if permitted
         props.handler(classification);
       }
     }
@@ -109,14 +87,12 @@ const Classification: FC<Screens.Classification> = (props: Screens.Classificatio
         animation={["fadeIn"]}
         direction={"column"}
       >
-        {/* First question */}
         <Box margin={"xsmall"}>
           <Paragraph margin={"small"} size={"large"} fill>
             Overall, what do you think your partner was trying to do?
           </Paragraph>
         </Box>
 
-        {/* Partner select component */}
         <Box
           margin={"xsmall"}
           border={{
@@ -134,16 +110,13 @@ const Classification: FC<Screens.Classification> = (props: Screens.Classificatio
             options={partners}
             value={classification}
             onChange={event => {
-              // Enable the continue button
               setContinueDisabled(false);
 
-              // Update the selected classification
               setClassification(event.target.value);
             }}
           />
         </Box>
 
-        {/* Continue button */}
         <Box
           margin={"xsmall"}
           pad={"none"}
@@ -164,10 +137,7 @@ const Classification: FC<Screens.Classification> = (props: Screens.Classificatio
             primary
             color="button"
             label="Continue"
-            disabled={
-              // Disabled until a partner type has been chosen
-              continueDisabled
-            }
+            disabled={continueDisabled}
             icon={<LinkNext />}
             reverse
             onClick={() => {

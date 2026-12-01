@@ -1,40 +1,18 @@
 /**
- * @file `Character` component for interactive avatar selection.
- *
- * This component implements a clickable avatar interface used during
- * participant character selection. Key features include:
- * - Interactive avatar display with click handling
- * - Dynamic size transitions through CSS classes
- * - Integration with the experiment's avatar system
- * - Visual feedback for selection state
- *
+ * @file `Character` component. A clickable avatar used by the `SelectAvatar` screen.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
-// React import
 import React, { FC, ReactElement } from "react";
-
-// Components
 import Avatar from "boring-neutral-avatars";
 import { Box } from "grommet";
-
-// Custom types
 import { AvatarStyles, Components } from "types";
-
-// Configuration
 import { Configuration } from "src/configuration";
 
 /**
- * `Character` component for avatar selection interface.
- *
- * Renders a clickable avatar that can be selected/deselected by the participant.
- * The component uses CSS classes to provide visual feedback for the selection state.
- *
- * @param {Components.Character} props - Component properties
- * @param {string} props.name - Unique identifier for the avatar
- * @param {number} props.size - Size in pixels for the avatar
- * @param {string | null} props.state - Currently selected avatar name
- * @param {(name: string) => void} props.setState - Function to update selected avatar
- * @returns {ReactElement} Clickable avatar component with selection state handling
+ * Show a clickable avatar. The `selected` CSS class enlarges and raises it when `state` equals `name`.
+ * @param {Components.Character} props `name`, used for the avatar and its element ID, `size` in pixels, `state`, the
+ * selected avatar name, `setState`, called with `name` on click, and an optional `border`
+ * @return {ReactElement}
  */
 const Character: FC<Components.Character> = (props: Components.Character): ReactElement => {
   return (
@@ -44,7 +22,6 @@ const Character: FC<Components.Character> = (props: Components.Character): React
       border={props.border}
       className={props.name === props.state ? "selectable selected" : "selectable"}
       onClick={() => {
-        // Call the state update function with the name
         props.setState(props.name);
       }}
     >
