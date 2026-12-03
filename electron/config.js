@@ -4,7 +4,7 @@
  *
  * `config.json` may contain any subset of the settings in `config.default.json`. An unknown
  * section or setting, a value of the wrong type, or a value not listed in `ALLOWED_VALUES` is an
- * error.
+ * error. Each key binding must be a single character, and no two bindings may share a key.
  *
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
@@ -23,7 +23,7 @@ const ALLOWED_VALUES = {
 /**
  * Read `config.json`, creating it from the defaults if missing, and check each setting
  * @param {string} configPath location of `config.json`
- * @return {{ manipulations: object, features: object }} the defaults, overridden by `config.json`
+ * @return {{ manipulations: object, features: object, bindings: object }} the defaults, overridden by `config.json`
  */
 const loadConfig = configPath => {
   if (!fs.existsSync(configPath)) {
@@ -44,12 +44,27 @@ const loadConfig = configPath => {
       if (allowed && !allowed.includes(value)) {
         throw new Error(`"${section}.${key}" must be one of: ${allowed.map(v => JSON.stringify(v)).join(", ")}`);
       }
+      // Each binding is compared with `event.key`, so it must be one character, such as "5" or "t"
+      if (section === "bindings" && [...value].length !== 1) {
+        throw new Error(`"${section}.${key}" must be a single character`);
+      }
     }
+  }
+
+  const bindings = { ...DEFAULTS.bindings, ...file.bindings };
+
+  // A key bound to two actions would do both, e.g. a scanner pulse also moving the selection
+  const keys = Object.values(bindings);
+  const duplicate = keys.find((key, index) => keys.indexOf(key) !== index);
+  if (duplicate !== undefined) {
+    const names = Object.keys(bindings).filter(name => bindings[name] === duplicate);
+    throw new Error(`"bindings.${names.join('" and "bindings.')}" are both ${JSON.stringify(duplicate)}`);
   }
 
   return {
     manipulations: { ...DEFAULTS.manipulations, ...file.manipulations },
     features: { ...DEFAULTS.features, ...file.features },
+    bindings,
   };
 };
 

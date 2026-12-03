@@ -7,6 +7,7 @@ import { BorderType } from "grommet/utils";
 import type { Experiment } from "neurocog";
 import type Compute from "src/classes/Compute";
 import type { Configuration } from "src/configuration";
+import type { BINDINGS } from "src/bindings";
 
 declare global {
   interface Window {
@@ -19,6 +20,7 @@ declare global {
       config: {
         manipulations: typeof Configuration.manipulations;
         features: Partial<typeof Configuration.features>;
+        bindings: typeof BINDINGS;
       };
       saveConfiguration: (experimentID: string) => void;
     };

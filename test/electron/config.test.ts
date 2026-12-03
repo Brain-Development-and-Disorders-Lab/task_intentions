@@ -8,6 +8,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { Configuration } from "src/configuration";
+import { BINDINGS } from "src/bindings";
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { loadConfig } = require("../../electron/config");
@@ -23,8 +24,8 @@ const typesOf = (settings: Record<string, unknown>) =>
   Object.fromEntries(Object.entries(settings).map(([key, value]) => [key, typeof value]));
 
 describe("Electron config.default.json", () => {
-  it("contains only the 'manipulations' and 'features' sections", () => {
-    expect(Object.keys(defaults).sort()).toEqual(["features", "manipulations"]);
+  it("contains only the 'manipulations', 'features' and 'bindings' sections", () => {
+    expect(Object.keys(defaults).sort()).toEqual(["bindings", "features", "manipulations"]);
   });
 
   it("lists every manipulation, with the same types", () => {
@@ -35,6 +36,10 @@ describe("Electron config.default.json", () => {
     const featureTypes = typesOf(Configuration.features);
     const expected = Object.fromEntries(Object.keys(defaults.features).map(key => [key, featureTypes[key]]));
     expect(typesOf(defaults.features)).toEqual(expected);
+  });
+
+  it("lists every key binding, with the same keys", () => {
+    expect(defaults.bindings).toEqual(BINDINGS);
   });
 });
 
@@ -67,6 +72,12 @@ describe("Electron loadConfig", () => {
     const config = loadConfig(configPath);
     expect(config.manipulations).toEqual({ ...defaults.manipulations, partner: "test", requireID: true });
     expect(config.features).toEqual(defaults.features);
+    expect(config.bindings).toEqual(defaults.bindings);
+  });
+
+  it("overrides only the given key bindings", () => {
+    writeConfig({ bindings: { SIGNAL: "t" } });
+    expect(loadConfig(configPath).bindings).toEqual({ ...defaults.bindings, SIGNAL: "t" });
   });
 
   it.each([
@@ -75,6 +86,12 @@ describe("Electron loadConfig", () => {
     [{ manipulations: { useOfflinePackages: true } }, 'Unknown setting "manipulations.useOfflinePackages"'],
     [{ manipulations: { requireID: "true" } }, '"manipulations.requireID" must be a boolean'],
     [{ manipulations: { partner: "Test" } }, '"manipulations.partner" must be one of: "default", "test"'],
+    [{ bindings: [] }, '"bindings" must be an object'],
+    [{ bindings: { TRIGGER: "t" } }, 'Unknown setting "bindings.TRIGGER"'],
+    [{ bindings: { SIGNAL: 5 } }, '"bindings.SIGNAL" must be a string'],
+    [{ bindings: { SIGNAL: "" } }, '"bindings.SIGNAL" must be a single character'],
+    [{ bindings: { PREVIOUS: "ArrowLeft" } }, '"bindings.PREVIOUS" must be a single character'],
+    [{ bindings: { SIGNAL: "2" } }, '"bindings.NEXT" and "bindings.SIGNAL" are both "2"'],
   ])("rejects %j", (contents, message) => {
     writeConfig(contents);
     expect(() => loadConfig(configPath)).toThrow(message);

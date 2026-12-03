@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Release workflow: pushing a version tag builds both apps and the Gorilla bundle and publishes them as a GitHub release.
 - Test that `electron/config.default.json` matches the manipulations and features in `src/configuration.ts`.
 - The desktop app checks the `partner` value in `config.json`, which must be `"default"` or `"test"`.
+- Optional `bindings` section in the desktop app's `config.json` to change the button-box, MRI trigger and facilitator keys without rebuilding. Each key must be a single character, and no two may be the same.
 
 ### Changed
 
