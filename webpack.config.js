@@ -13,7 +13,8 @@ module.exports = {
   plugins: [
     new HtmlWebpackPlugin({ title: "Intentions Game" }),
     // WebR runtime from the `webr` package, so it matches the bundled WebR API, and the R
-    // package binaries. Used when `useOfflinePackages` is enabled.
+    // package binaries. Used in Electron and the development server, see `shouldUseOfflinePackages` in
+    // `src/classes/Compute.ts`.
     new CopyPlugin({
       patterns: [
         {

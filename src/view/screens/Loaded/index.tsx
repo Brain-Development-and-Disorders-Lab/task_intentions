@@ -9,36 +9,23 @@ import { LinkNext } from "grommet-icons";
 import Status from "src/view/components/Status";
 import Avatar from "boring-neutral-avatars";
 import type { Screens } from "types";
-import consola from "consola";
 import { Configuration } from "src/configuration";
 import { generatePartnerID } from "src/util";
 
 /**
  * Show the result of the preceding loading screen, depending on `state`:
- * - `matchingIntentions`: the partner's avatar. If `refreshPartner` is set (by a non-practice trial), the partner
- *   avatar index moves to the next partner, returning to the first after the last.
+ * - `matchingIntentions`: the avatar of the current partner, `partnerAvatar`, set when matching starts.
  * - `matchingCyberball`: two avatars, using new random IDs stored as `cyberballPartnerAID` and `cyberballPartnerBID`.
  * - `social`: the participant's status bar, with a Continue button that calls the handler.
- * - otherwise: a completion message.
  * The `social` state is ended by the participant. The others are ended by the timeout set in `ScreenPropFactory`.
  * @param {Screens.Loaded} props `state` and, for the `social` state, `handler`
  * @return {ReactElement}
  */
 const Loaded: FC<Screens.Loaded> = (props: Screens.Loaded): ReactElement => {
   const experiment = window.Experiment;
-  const currentPartner = experiment.getState().get("partnerAvatar");
   const state = props.state;
 
   if (state === "matchingIntentions") {
-    if (experiment.getState().get("refreshPartner") === true) {
-      if (currentPartner + 1 === Configuration.avatars.names.partner.length) {
-        consola.warn("Original partner used");
-        experiment.getState().set("partnerAvatar", 0);
-      } else {
-        experiment.getState().set("partnerAvatar", currentPartner + 1);
-      }
-    }
-
     const partnerAvatar = experiment.getState().get("partnerAvatar");
 
     return (
@@ -87,7 +74,8 @@ const Loaded: FC<Screens.Loaded> = (props: Screens.Loaded): ReactElement => {
         </Layer>
       </>
     );
-  } else if (state === "social") {
+  } else {
+    // "social"
     return (
       <>
         <Layer plain full>
@@ -112,17 +100,6 @@ const Loaded: FC<Screens.Loaded> = (props: Screens.Loaded): ReactElement => {
                 props.handler();
               }}
             />
-          </Box>
-        </Layer>
-      </>
-    );
-  } else {
-    return (
-      <>
-        <WorldMap color="map" fill="horizontal" />
-        <Layer plain full>
-          <Box justify="center" align="center" gap="small" responsive fill>
-            <Heading>Loading completed.</Heading>
           </Box>
         </Layer>
       </>

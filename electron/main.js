@@ -4,8 +4,7 @@
  *
  * `config.json` is located beside the `.exe` on Windows, beside the `.app` on macOS, and in the
  * repository root during development. If missing, it is created from `config.default.json`.
- * It may contain any subset of the settings in `config.default.json`, and any other setting is
- * an error.
+ * See `config.js` for the settings it may contain.
  *
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
@@ -13,9 +12,9 @@ const { app, BrowserWindow, dialog, ipcMain, net, protocol, session } = require(
 const fs = require("fs");
 const path = require("path");
 const { pathToFileURL } = require("url");
+const { loadConfig } = require("./config");
 
 const DIST_PATH = path.join(__dirname, "..", "dist");
-const DEFAULTS = JSON.parse(fs.readFileSync(path.join(__dirname, "config.default.json"), "utf8"));
 
 /**
  * Get the location of `config.json`
@@ -27,33 +26,6 @@ const getConfigPath = () => {
   // On macOS the executable is at `<folder>/Intentions Game.app/Contents/MacOS/Intentions Game`
   const folder = process.platform === "darwin" ? path.resolve(exe, "../../../..") : path.dirname(exe);
   return path.join(folder, "config.json");
-};
-
-/**
- * Read `config.json`, creating it from the defaults if missing, and check each setting against
- * the defaults. Throws an error for an unknown section or setting, or a value of the wrong type.
- * @param {string} configPath location of `config.json`
- * @return {{ manipulations: object, features: object }} the defaults, overridden by `config.json`
- */
-const loadConfig = configPath => {
-  if (!fs.existsSync(configPath)) {
-    fs.writeFileSync(configPath, JSON.stringify(DEFAULTS, null, 2) + "\n");
-  }
-  const file = JSON.parse(fs.readFileSync(configPath, "utf8"));
-
-  for (const section of Object.keys(file)) {
-    if (!(section in DEFAULTS)) throw new Error(`Unknown section "${section}"`);
-    for (const [key, value] of Object.entries(file[section])) {
-      const expected = typeof DEFAULTS[section][key];
-      if (expected === "undefined") throw new Error(`Unknown setting "${section}.${key}"`);
-      if (typeof value !== expected) throw new Error(`"${section}.${key}" must be a ${expected}`);
-    }
-  }
-
-  return {
-    manipulations: { ...DEFAULTS.manipulations, ...file.manipulations },
-    features: { ...DEFAULTS.features, ...file.features },
-  };
 };
 
 // Serve `dist/` from `app://`, since `file://` blocks the WebR worker

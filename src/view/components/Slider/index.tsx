@@ -45,9 +45,7 @@ const Slider: FC<Components.Slider> = (props: Components.Slider): ReactElement =
               props.onChange();
             }
 
-            if (typeof props.setValue !== "undefined") {
-              props.setValue(updatedValue);
-            }
+            props.setValue(updatedValue);
 
             setValue(updatedValue);
           }}

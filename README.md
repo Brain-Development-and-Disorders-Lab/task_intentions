@@ -25,7 +25,7 @@ Download the files from the latest [release](https://github.com/Brain-Developmen
 
 ### Online (Gorilla)
 
-Upload `index.js` to a Gorilla task and define the manipulations below in Gorilla with the same names. Set `useOfflinePackages` to `false`. See [Running Online](https://github.com/Brain-Development-and-Disorders-Lab/task_intentions/wiki/Running-Online).
+Upload `index.js` to a Gorilla task and define the manipulations below in Gorilla with the same names. WebR and the R packages are loaded from the [r-wasm](https://docs.r-wasm.org/webr/) CDN. See [Running Online](https://github.com/Brain-Development-and-Disorders-Lab/task_intentions/wiki/Running-Online).
 
 ### Offline (Windows and macOS)
 
@@ -34,7 +34,7 @@ Unzip the app into a folder. The apps are not signed, so the first launch needs 
 - **Windows:** open `Intentions Game.exe`. If SmartScreen appears, click _More info_, then _Run anyway_.
 - **macOS:** in Terminal, from the folder containing the app, run `xattr -dr com.apple.quarantine "Intentions Game.app"`, then open the app.
 
-Settings are read from `config.json` beside the app, which is created with the defaults on first launch. Edit it and restart the app to change them. Each run saves `<experimentID>_config.json` and `<experimentID>_data.csv` to the Downloads folder. See [Running Offline](https://github.com/Brain-Development-and-Disorders-Lab/task_intentions/wiki/Running-Offline).
+Settings are read from `config.json` beside the app, which is created with the defaults on first launch. Edit it and restart the app to change them. WebR and the R packages are included in the app, so no internet connection is needed. Each run saves `<experimentID>_config.json` and `<experimentID>_data.csv` to the Downloads folder. See [Running Offline](https://github.com/Brain-Development-and-Disorders-Lab/task_intentions/wiki/Running-Offline).
 
 ## Configuration
 
@@ -45,7 +45,6 @@ Manipulations are set in Gorilla, or in `config.json` for the desktop app. Defau
 | `partner`                         | string  | `"default"` | `"default"` for the full trial set, `"test"` for 24 trials per stage                 |
 | `requireID`                       | boolean | `false`     | Ask for an 8-digit participant ID at the start                                       |
 | `useButtonInput`                  | boolean | `false`     | Button-box input (keys 1, 2, 3), MRI trigger (5) and facilitator (c) waiting screens |
-| `useOfflinePackages`              | boolean | `true`      | Load WebR and the R packages from the build. Set `false` on Gorilla.                 |
 | `enableSocialStatusQuestionnaire` | boolean | `false`     | Social status questionnaire before the first game                                    |
 | `enableEndingQuestionnaires`      | boolean | `false`     | Screentime, DASS-21 and Demographics questionnaires and a resources page at the end  |
 | `useAdultQuestionnaires`          | boolean | `false`     | Adult versions of DASS-21 and Demographics (adolescent when `false`)                 |

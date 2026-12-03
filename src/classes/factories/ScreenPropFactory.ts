@@ -3,7 +3,7 @@
  * connects the screen to the trial's `Handler`.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
-import type { Factory, IntentionsNode, ScreenProps } from "types";
+import type { IntentionsNode, ScreenProps } from "types";
 import consola from "consola";
 import { Configuration } from "src/configuration";
 import Handler from "src/classes/Handler";
@@ -11,7 +11,7 @@ import Handler from "src/classes/Handler";
 /**
  * Creates the props of the screen shown by a trial
  */
-class ScreenPropFactory implements Factory {
+class ScreenPropFactory {
   private trial: IntentionsNode;
   private handler: Handler;
 
@@ -95,7 +95,6 @@ class ScreenPropFactory implements Factory {
           trial_number: this.trial.trial_number,
           display: this.trial.display,
           nextPhase: this.trial.nextPhase,
-          isPreviewPartnerHighStatus: this.trial.isPreviewPartnerHighStatus,
           handler: this.handler.callback.bind(this.handler),
         };
         break;
@@ -221,7 +220,6 @@ class ScreenPropFactory implements Factory {
           trial_number: this.trial.trial_number,
           display: this.trial.display,
           isInclusive: this.trial.isInclusive,
-          isCyberballPartnerHighStatus: this.trial.isCyberballPartnerHighStatus,
           probabilities: this.trial.probabilities,
           handler: this.handler.cyberball.bind(this.handler),
         };

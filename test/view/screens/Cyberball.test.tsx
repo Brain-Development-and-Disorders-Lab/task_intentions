@@ -44,10 +44,6 @@ jest.mock("src/configuration", () => ({
         partnerA: { x: 120, y: 130 },
         partnerB: { x: 680, y: 130 },
       },
-
-      // Layout spacing
-      partnerMargin: 20,
-      participantBottomMargin: 80,
     },
     avatars: {
       names: {
@@ -60,8 +56,13 @@ jest.mock("src/configuration", () => ({
     state: {
       participantAvatar: 0,
     },
+    manipulations: {
+      cyberballIsPartnerHighStatus: true,
+    },
   },
 }));
+
+import { Configuration } from "src/configuration";
 
 describe("Cyberball Screen", () => {
   const mockHandler = jest.fn();
@@ -69,7 +70,6 @@ describe("Cyberball Screen", () => {
     trial_number: 1,
     display: "cyberball" as const,
     isInclusive: true,
-    isCyberballPartnerHighStatus: true,
     probabilities: {
       inclusion: 0.7,
       exclusion: {
@@ -80,6 +80,9 @@ describe("Cyberball Screen", () => {
     handler: mockHandler,
   };
 
+  // State values read by the screen
+  const mockGet = jest.fn();
+
   beforeEach(() => {
     jest.clearAllMocks();
 
@@ -87,7 +90,7 @@ describe("Cyberball Screen", () => {
     (window["Experiment"] as RecursivePartial<Experiment>) = {
       getState: jest.fn(() => {
         return {
-          get: jest.fn(),
+          get: mockGet,
           set: jest.fn(),
         };
       }),
@@ -171,22 +174,18 @@ describe("Cyberball Screen", () => {
     expect(screen.getByText("High")).toBeInTheDocument();
   });
 
-  it("shows correct status positioning based on isCyberballPartnerHighStatus prop", () => {
-    // Test with high status partner
-    const highStatusProps = { ...mockProps, isCyberballPartnerHighStatus: true };
-    const { rerender } = render(<Cyberball {...highStatusProps} />);
+  it("shows the Partner A status set by `cyberballIsPartnerHighStatus`", () => {
+    Configuration.manipulations.cyberballIsPartnerHighStatus = true;
+    const { unmount } = render(<Cyberball {...mockProps} />);
+    expect(mockGet).toHaveBeenCalledWith("partnerCyberballHighStatus");
+    expect(mockGet).not.toHaveBeenCalledWith("partnerCyberballLowStatus");
+    unmount();
 
-    // Check that the status label is present
-    expect(screen.getByText("Low")).toBeInTheDocument();
-    expect(screen.getByText("High")).toBeInTheDocument();
-
-    // Test with low status partner
-    const lowStatusProps = { ...mockProps, isCyberballPartnerHighStatus: false };
-    rerender(<Cyberball {...lowStatusProps} />);
-
-    // Check that the status label is still present
-    expect(screen.getByText("Low")).toBeInTheDocument();
-    expect(screen.getByText("High")).toBeInTheDocument();
+    mockGet.mockClear();
+    Configuration.manipulations.cyberballIsPartnerHighStatus = false;
+    render(<Cyberball {...mockProps} />);
+    expect(mockGet).toHaveBeenCalledWith("partnerCyberballLowStatus");
+    expect(mockGet).not.toHaveBeenCalledWith("partnerCyberballHighStatus");
   });
 
   it("handles game completion and calls handler", async () => {

@@ -38,8 +38,6 @@ const Loading: FC<Screens.Loading> = (props: Screens.Loading): ReactElement => {
         return "Finding you partners...";
       case "social":
         return "Generating relative social standing...";
-      case "default":
-        return "Experiment Loading...";
       default:
         return "Experiment Loading...";
     }

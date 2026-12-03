@@ -1,6 +1,6 @@
 /**
  * @file Helper functions: points totals, rendering React to HTML, the local storage backup of the
- * task data, and generating partner IDs and status values.
+ * task data, generating partner IDs and status values, and getting the partner status of a stage.
  *
  * The backup is a list of runs stored under the `Configuration.studyName` key. Each run holds its
  * experiment ID, start time, completed flag, and the data of each trial.
@@ -9,7 +9,7 @@
  */
 import { ReactElement } from "react";
 import { renderToString } from "react-dom/server";
-import type { BackupStorage, Display } from "types";
+import type { BackupStorage, Display, Stage } from "types";
 import FileSaver from "file-saver";
 import consola from "consola";
 import { randomUniform } from "d3-random";
@@ -217,6 +217,24 @@ export const setCompleted = (id: string, state: boolean): void => {
 export const generatePartnerID = (): string => {
   const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
   return Array.from({ length: 8 }, () => chars.charAt(Math.floor(Math.random() * chars.length))).join("");
+};
+
+/**
+ * Get the status shown for the partner of a stage, or for Cyberball Partner A. The high or low
+ * status from `generateStatuses` is used, as set by the `isPartnerHighStatusPhase*` and
+ * `cyberballIsPartnerHighStatus` manipulations.
+ * @param {Stage | "cyberball"} stage the stage, or "cyberball"
+ * @return {number} the partner's status, 0-100
+ */
+export const getPartnerStatus = (stage: Stage | "cyberball"): number => {
+  const { manipulations } = Configuration;
+  const [partner, isHigh]: [string, boolean] = {
+    cyberball: ["Cyberball", manipulations.cyberballIsPartnerHighStatus],
+    phaseOne: ["One", manipulations.isPartnerHighStatusPhaseOne],
+    phaseTwo: ["Two", manipulations.isPartnerHighStatusPhaseTwo],
+    phaseThree: ["Three", manipulations.isPartnerHighStatusPhaseThree],
+  }[stage] as [string, boolean];
+  return window.Experiment.getState().get(`partner${partner}${isHigh ? "High" : "Low"}Status`);
 };
 
 /**

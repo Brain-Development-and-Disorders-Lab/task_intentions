@@ -60,7 +60,6 @@ const Summary: FC<Screens.Summary> = (props: Screens.Summary): ReactElement => {
 
           <Box width={"medium"} margin={"xsmall"}>
             <Card
-              gridArea="participantArea"
               name="You"
               avatar={Configuration.avatars.names.participant[participantAvatar]}
               points={participantPoints}

@@ -6,12 +6,20 @@
  */
 import type { ModelResponse } from "types";
 import consola from "consola";
-import { Configuration } from "src/configuration";
 import { WebR } from "webr";
 import { WebRDataJsNode } from "webr/dist/webR/robj";
 
+/**
+ * Check whether to load WebR and the R packages from the build rather than the r-wasm CDN. The
+ * Electron app and `pnpm start` serve the whole build. On Gorilla only `index.js` is uploaded, so
+ * the CDN is used.
+ * @return {boolean} true in Electron and the development server
+ */
+export const shouldUseOfflinePackages = (): boolean =>
+  window.electron !== undefined || process.env.NODE_ENV === "development";
+
 // Locations of the WebR runtime and R package repository copied into the build by webpack, used
-// when `useOfflinePackages` is enabled
+// with offline packages
 const OFFLINE_BASE_URL = new URL("webr/", document.baseURI).href;
 const OFFLINE_REPOSITORY_URL = new URL("packages", document.baseURI).href;
 
@@ -758,16 +766,20 @@ precan_df <- precan_partners(full_data)
 class Compute {
   private webR: WebR;
 
+  // Whether WebR and the R packages are loaded from the build, see `shouldUseOfflinePackages`
+  private offline: boolean;
+
   // Set once `setup` has finished
   private ready: boolean;
 
   /**
-   * Create the WebR instance. Without `useOfflinePackages`, WebR uses its default CDN and package
+   * Create the WebR instance. Without offline packages, WebR uses its default CDN and package
    * repository.
    */
   constructor() {
+    this.offline = shouldUseOfflinePackages();
     this.webR = new WebR(
-      Configuration.manipulations.useOfflinePackages
+      this.offline
         ? {
             repoUrl: OFFLINE_REPOSITORY_URL,
             baseUrl: OFFLINE_BASE_URL,
@@ -784,7 +796,7 @@ class Compute {
   public async setup(): Promise<void> {
     await this.webR.init();
 
-    if (Configuration.manipulations.useOfflinePackages) {
+    if (this.offline) {
       consola.start("Using offline packages...");
       try {
         await this.webR.evalR(INSTALL_PACKAGES);

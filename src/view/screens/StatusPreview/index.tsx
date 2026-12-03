@@ -10,35 +10,18 @@ import Status from "src/view/components/Status";
 import Avatar from "boring-neutral-avatars";
 import type { Screens } from "types";
 import { Configuration } from "src/configuration";
+import { getPartnerStatus } from "src/util";
 
 /**
  * Show the partner's avatar and status for the next stage
- * @param {Screens.StatusPreview} props `nextPhase`, which selects the partner status values to use,
- * `isPreviewPartnerHighStatus`, which selects the high or low value, and `handler`, called on Continue
+ * @param {Screens.StatusPreview} props `nextPhase`, the stage whose partner is shown, and `handler`,
+ * called on Continue
  * @return {ReactElement}
  */
 const StatusPreview: FC<Screens.StatusPreview> = (props: Screens.StatusPreview): ReactElement => {
   const experiment = window.Experiment;
 
-  let partnerStatus = 0;
-  if (props.nextPhase === "cyberball") {
-    partnerStatus = props.isPreviewPartnerHighStatus
-      ? experiment.getState().get("partnerCyberballHighStatus")
-      : experiment.getState().get("partnerCyberballLowStatus");
-  } else if (props.nextPhase === "phaseOne") {
-    partnerStatus = props.isPreviewPartnerHighStatus
-      ? experiment.getState().get("partnerOneHighStatus")
-      : experiment.getState().get("partnerOneLowStatus");
-  } else if (props.nextPhase === "phaseTwo") {
-    partnerStatus = props.isPreviewPartnerHighStatus
-      ? experiment.getState().get("partnerTwoHighStatus")
-      : experiment.getState().get("partnerTwoLowStatus");
-  } else if (props.nextPhase === "phaseThree") {
-    partnerStatus = props.isPreviewPartnerHighStatus
-      ? experiment.getState().get("partnerThreeHighStatus")
-      : experiment.getState().get("partnerThreeLowStatus");
-  }
-
+  const partnerStatus = getPartnerStatus(props.nextPhase);
   const partnerAvatar = Configuration.avatars.names.partner[experiment.getState().get("partnerAvatar")];
 
   return (

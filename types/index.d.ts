@@ -8,8 +8,6 @@ import type { Experiment } from "neurocog";
 import type Compute from "src/classes/Compute";
 import type { Configuration } from "src/configuration";
 
-export module "intentions-game" {}
-
 declare global {
   interface Window {
     // Set by `neurocog` when the `Experiment` is created
@@ -30,6 +28,8 @@ declare global {
 export type GenericNode = {
   type?: string;
   trial_number?: number;
+  // Called by jsPsych when the trial starts
+  on_start?: () => void;
 };
 
 // Parameters of the jsPsych fullscreen plugin
@@ -40,7 +40,7 @@ export type FullscreenNode = {
 
 // Parameters of the jsPsych instructions plugin
 export type InstructionsNode = {
-  pages?: string[] | string[];
+  pages?: string[];
   allow_keys?: boolean;
   key_forward?: string;
   key_backward?: string;
@@ -92,9 +92,6 @@ export type IntentionsNode = {
   typeOne: string;
   typeTwo: string;
 
-  // Not read by any screen
-  avatar: 0;
-
   // 'Trial' screen: the partner's choice in 'playerGuess' trials
   answer: Options;
   isPractice: boolean;
@@ -108,9 +105,8 @@ export type IntentionsNode = {
   // Run the model to generate the stage two partner's choices
   runComputeOperation?: boolean;
 
-  // 'StatusPreview' screen
-  nextPhase?: "cyberball" | "phaseOne" | "phaseTwo" | "phaseThree";
-  isPreviewPartnerHighStatus?: boolean;
+  // 'StatusPreview' screen: the stage whose partner is shown
+  nextPhase?: Stage;
 
   // 'Waiting' screen: wait for the facilitator key or the MRI signal
   mode: "facilitator" | "mri";
@@ -124,7 +120,6 @@ export type IntentionsNode = {
 
   // 'Cyberball' screen
   isInclusive?: boolean;
-  isCyberballPartnerHighStatus?: boolean;
   probabilities?: {
     inclusion: number;
     exclusion: {
@@ -139,10 +134,6 @@ export type Timeline = TimelineNode[];
 export type TimelineNode = GenericNode &
   (FullscreenNode | InstructionsNode | ComprehensionNode | LoopNode | InputNode | IntentionsNode);
 
-interface Factory {
-  generate(...args);
-}
-
 // Returned by `ScreenPropFactory.generate`. If `duration` is greater than 0, `callback` is called
 // after `duration` ms.
 export type ScreenProps = {
@@ -151,12 +142,13 @@ export type ScreenProps = {
   duration: number;
 };
 
+// The three stages of the Intentions Game
+export type Stage = "phaseOne" | "phaseTwo" | "phaseThree";
+
 export type Display =
   | "playerChoice"
   | "playerChoicePractice"
   | "playerChoice2"
-  | "mid"
-  | "mid2"
   | "playerGuess"
   | "playerGuessPractice"
   | "loading"
@@ -177,7 +169,7 @@ export type Display =
   | "resources";
 
 // Values of the `Type1` and `Type2` spreadsheet columns
-export type Partner = "Test" | "Prosocial" | "Individualist" | "Competitive";
+export type OptionType = "Prosocial" | "Individual" | "Competitive";
 
 // Avatar variants of `boring-neutral-avatars`
 export type AvatarStyles = "beam" | "marble" | "pixel" | "sunset" | "ring" | "bauhaus";
@@ -254,13 +246,12 @@ export namespace Components {
   };
 
   type Option = {
-    optionKey: string;
     pointsParticipant: number;
     pointsPartner: number;
   };
 
   type Card = {
-    gridArea: string;
+    gridArea?: string;
     name: string;
     points: string;
     avatar: string;
@@ -359,8 +350,7 @@ export namespace Screens {
   };
 
   type StatusPreview = GenericScreenProps & {
-    nextPhase: "cyberball" | "phaseOne" | "phaseTwo" | "phaseThree";
-    isPreviewPartnerHighStatus: boolean;
+    nextPhase: Stage;
     handler: () => void;
   };
 
@@ -402,8 +392,6 @@ export namespace Screens {
   type Cyberball = GenericScreenProps & {
     // Use `probabilities.inclusion` rather than `probabilities.exclusion`
     isInclusive: boolean;
-    // Show Partner A with high, rather than low, status
-    isCyberballPartnerHighStatus: boolean;
     // Probability of a partner throwing the ball to the participant
     probabilities: {
       inclusion: number;
@@ -424,21 +412,17 @@ export type BackupStorage = {
   data: any[];
 };
 
-// Row of `data/default.csv` or `data/test.csv`
+// Row of `data/default.csv` or `data/test.csv`. Other columns are not read.
 export type Row = {
-  randomise_blocks: string;
-  randomise_trials: number;
-  display: Display;
+  // Stage of the trial. Rows of any other value are ignored.
+  display: string;
   ANSWER: Options;
   Option1_PPT: number;
   Option1_Partner: number;
   Option2_PPT: number;
   Option2_Partner: number;
-  ShowProgressBar: number;
-  Type1: Partner;
-  Type2: Partner;
-  Difference1: number;
-  Difference2: number;
+  Type1: OptionType;
+  Type2: OptionType;
 };
 
 // Data recorded by every trial of the custom plugin, one row of the output
