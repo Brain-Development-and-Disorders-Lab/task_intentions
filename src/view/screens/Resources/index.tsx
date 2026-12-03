@@ -201,11 +201,7 @@ const Resources: FC<Screens.Resources> = (props: Screens.Resources): ReactElemen
         icon={<LinkNext />}
         color="button"
         label="Continue"
-        onClick={() => {
-          if (props.handler) {
-            props.handler();
-          }
-        }}
+        onClick={() => props.handler()}
         margin="small"
       />
     </Box>

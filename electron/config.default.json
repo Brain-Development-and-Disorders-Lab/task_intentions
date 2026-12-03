@@ -3,7 +3,6 @@
     "partner": "default",
     "requireID": false,
     "useButtonInput": false,
-    "useOfflinePackages": true,
     "enableSocialStatusQuestionnaire": false,
     "enableEndingQuestionnaires": false,
     "useAdultQuestionnaires": false,

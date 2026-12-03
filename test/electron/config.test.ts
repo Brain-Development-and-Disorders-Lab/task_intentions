@@ -1,11 +1,16 @@
 /**
- * @file Tests that `electron/config.default.json` matches `src/configuration.ts`. The defaults
- * file defines which settings `config.json` may contain.
+ * @file Tests that `electron/config.default.json` matches `src/configuration.ts`, and that
+ * `loadConfig` in `electron/config.js` accepts and rejects the right `config.json` files. The
+ * defaults file defines which settings `config.json` may contain.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
 import fs from "fs";
+import os from "os";
 import path from "path";
 import { Configuration } from "src/configuration";
+
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { loadConfig } = require("../../electron/config");
 
 const defaults = JSON.parse(fs.readFileSync(path.join(__dirname, "../../electron/config.default.json"), "utf8"));
 
@@ -30,5 +35,48 @@ describe("Electron config.default.json", () => {
     const featureTypes = typesOf(Configuration.features);
     const expected = Object.fromEntries(Object.keys(defaults.features).map(key => [key, featureTypes[key]]));
     expect(typesOf(defaults.features)).toEqual(expected);
+  });
+});
+
+describe("Electron loadConfig", () => {
+  let directory: string;
+  let configPath: string;
+
+  /**
+   * Write `config.json` to the test directory
+   * @param {unknown} contents the contents, written as JSON
+   */
+  const writeConfig = (contents: unknown) => fs.writeFileSync(configPath, JSON.stringify(contents));
+
+  beforeEach(() => {
+    directory = fs.mkdtempSync(path.join(os.tmpdir(), "intentions-config-"));
+    configPath = path.join(directory, "config.json");
+  });
+
+  afterEach(() => {
+    fs.rmSync(directory, { recursive: true, force: true });
+  });
+
+  it("creates config.json from the defaults if missing", () => {
+    expect(loadConfig(configPath)).toEqual(defaults);
+    expect(JSON.parse(fs.readFileSync(configPath, "utf8"))).toEqual(defaults);
+  });
+
+  it("overrides the defaults with the given settings", () => {
+    writeConfig({ manipulations: { partner: "test", requireID: true } });
+    const config = loadConfig(configPath);
+    expect(config.manipulations).toEqual({ ...defaults.manipulations, partner: "test", requireID: true });
+    expect(config.features).toEqual(defaults.features);
+  });
+
+  it.each([
+    [{ settings: {} }, 'Unknown section "settings"'],
+    [{ manipulations: [] }, '"manipulations" must be an object'],
+    [{ manipulations: { useOfflinePackages: true } }, 'Unknown setting "manipulations.useOfflinePackages"'],
+    [{ manipulations: { requireID: "true" } }, '"manipulations.requireID" must be a boolean'],
+    [{ manipulations: { partner: "Test" } }, '"manipulations.partner" must be one of: "default", "test"'],
+  ])("rejects %j", (contents, message) => {
+    writeConfig(contents);
+    expect(() => loadConfig(configPath)).toThrow(message);
   });
 });

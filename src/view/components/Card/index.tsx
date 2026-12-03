@@ -13,7 +13,7 @@ import { Money } from "grommet-icons";
 
 /**
  * Show a player's name, avatar, and points. A change in `points` is animated.
- * @param {Components.Card} props `gridArea`, the grid area to place the card in, `name`, `avatar`, the name used to
+ * @param {Components.Card} props `gridArea`, the grid area to place the card in, if any, `name`, `avatar`, the name used to
  * generate the avatar, and `points`, the text shown beside the coin icon
  * @return {ReactElement}
  */
@@ -24,7 +24,6 @@ const Card: FC<Components.Card> = (props: Components.Card): ReactElement => {
       background="avatarBackground"
       round
       direction="column"
-      id="playerInfo"
       margin={{ left: "small", right: "small" }}
       align="center"
       justify="center"

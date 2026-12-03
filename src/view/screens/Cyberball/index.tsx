@@ -8,12 +8,13 @@ import { Box, Text } from "grommet";
 import Avatar from "boring-neutral-avatars";
 import type { AvatarStyles, CyberballGameState, Screens } from "types";
 import { Configuration } from "src/configuration";
+import { getPartnerStatus } from "src/util";
 
 /**
  * Run the ball-tossing game. The participant throws by clicking a partner. A partner holding the ball throws it to
  * the participant with the probability given in `probabilities` for the mode, otherwise to the other partner. The
  * game ends after `Configuration.cyberball.totalTosses` tosses, and the handler is called 3 seconds later.
- * @param {Screens.Cyberball} props `isInclusive`, `isCyberballPartnerHighStatus`, `probabilities`, and `handler`,
+ * @param {Screens.Cyberball} props `isInclusive`, `probabilities`, and `handler`,
  * called with the total tosses, the participant's tosses, and the participant's catches
  * @return {ReactElement}
  */
@@ -36,11 +37,9 @@ const Cyberball: FC<Screens.Cyberball> = (props: Screens.Cyberball): ReactElemen
     ballY: Configuration.cyberball.ballPositions.participant.y,
   });
 
-  // Partner A shows the Cyberball high or low status, as set by `isCyberballPartnerHighStatus`
+  // Partner A shows the Cyberball high or low status, as set by `cyberballIsPartnerHighStatus`
   const participantStatus = experiment.getState().get("participantDefaultStatus");
-  const partnerStatus = props.isCyberballPartnerHighStatus
-    ? experiment.getState().get("partnerCyberballHighStatus")
-    : experiment.getState().get("partnerCyberballLowStatus");
+  const partnerStatus = getPartnerStatus("cyberball");
 
   const [, forceUpdate] = useReducer(x => x + 1, 0);
 

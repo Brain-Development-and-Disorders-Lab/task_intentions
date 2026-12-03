@@ -3,9 +3,7 @@
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
 
-import Compute from "src/classes/Compute";
-
-import { Configuration } from "src/configuration";
+import Compute, { shouldUseOfflinePackages } from "src/classes/Compute";
 
 // Mock WebR
 import { WebR } from "webr";
@@ -83,14 +81,18 @@ import consola from "consola";
 // Get the mocked consola
 const mockConsola = consola as jest.Mocked<typeof consola>;
 
+/**
+ * Run as in Electron, which uses the offline packages, or as on Gorilla, which uses the CDN
+ * @param {boolean} isElectron whether to define `window.electron`
+ */
+const setElectron = (isElectron: boolean) => {
+  window.electron = isElectron ? ({} as Window["electron"]) : undefined;
+};
+
 describe("Compute", () => {
   let compute: Compute;
-  let originalConfiguration: typeof Configuration.manipulations;
 
   beforeEach(() => {
-    // Store original configuration
-    originalConfiguration = { ...Configuration.manipulations };
-
     // Reset all mocks
     jest.clearAllMocks();
     mockPerformance.now.mockReturnValue(1000);
@@ -106,13 +108,24 @@ describe("Compute", () => {
   });
 
   afterEach(() => {
-    // Restore original configuration
-    Configuration.manipulations = originalConfiguration;
+    setElectron(false);
+  });
+
+  describe("shouldUseOfflinePackages", () => {
+    test("is true in Electron", () => {
+      setElectron(true);
+      expect(shouldUseOfflinePackages()).toBe(true);
+    });
+
+    test("is false outside Electron and the development server", () => {
+      setElectron(false);
+      expect(shouldUseOfflinePackages()).toBe(false);
+    });
   });
 
   describe("Constructor", () => {
-    test("should initialize with offline packages when useOfflinePackages is true", () => {
-      Configuration.manipulations.useOfflinePackages = true;
+    test("should initialize with offline packages in Electron", () => {
+      setElectron(true);
 
       compute = new Compute();
 
@@ -123,8 +136,8 @@ describe("Compute", () => {
       expect(compute.isReady()).toBe(false);
     });
 
-    test("should initialize with empty config when useOfflinePackages is false", () => {
-      Configuration.manipulations.useOfflinePackages = false;
+    test("should initialize with empty config outside Electron", () => {
+      setElectron(false);
 
       compute = new Compute();
 
@@ -144,7 +157,8 @@ describe("Compute", () => {
     });
 
     test("should setup successfully with offline packages", async () => {
-      Configuration.manipulations.useOfflinePackages = true;
+      setElectron(true);
+      compute = new Compute();
 
       await compute.setup();
 
@@ -156,7 +170,8 @@ describe("Compute", () => {
     });
 
     test("should setup successfully with online packages", async () => {
-      Configuration.manipulations.useOfflinePackages = false;
+      setElectron(false);
+      compute = new Compute();
 
       await compute.setup();
 
@@ -175,7 +190,8 @@ describe("Compute", () => {
     });
 
     test("should handle offline package installation errors", async () => {
-      Configuration.manipulations.useOfflinePackages = true;
+      setElectron(true);
+      compute = new Compute();
       const error = new Error("Package installation failed");
       mockWebRInstance.evalR.mockRejectedValueOnce(error);
 
@@ -186,7 +202,8 @@ describe("Compute", () => {
     });
 
     test("should handle online package installation errors", async () => {
-      Configuration.manipulations.useOfflinePackages = false;
+      setElectron(false);
+      compute = new Compute();
       const error = new Error("Online package installation failed");
       mockWebRInstance.installPackages.mockRejectedValueOnce(error);
 
@@ -514,14 +531,12 @@ describe("Compute", () => {
   });
 
   describe("Configuration Variations", () => {
-    test("should work with different offline package configurations", async () => {
-      Configuration.manipulations.useOfflinePackages = true;
-
+    test("should work both in and outside Electron", async () => {
+      setElectron(true);
       const compute1 = new Compute();
       await compute1.setup();
 
-      Configuration.manipulations.useOfflinePackages = false;
-
+      setElectron(false);
       const compute2 = new Compute();
       await compute2.setup();
 
@@ -529,14 +544,13 @@ describe("Compute", () => {
       expect(compute2.isReady()).toBe(true);
     });
 
-    test("should handle configuration changes after instantiation", async () => {
+    test("should keep the package source chosen when created", async () => {
+      setElectron(true);
       compute = new Compute();
-
-      // Change configuration after instantiation
-      Configuration.manipulations.useOfflinePackages = !Configuration.manipulations.useOfflinePackages;
+      setElectron(false);
 
       await compute.setup();
-      expect(compute.isReady()).toBe(true);
+      expect(mockConsola.start).toHaveBeenCalledWith("Using offline packages...");
     });
   });
 

@@ -8,13 +8,12 @@ import type { Components } from "types";
 
 /**
  * Show the points for the participant and the partner in a 2x2 grid
- * @param {Components.Option} props `optionKey`, used as the element ID, `pointsParticipant`, and `pointsPartner`
+ * @param {Components.Option} props `pointsParticipant` and `pointsPartner`
  * @return {ReactElement}
  */
 const Option: FC<Components.Option> = (props: Components.Option): ReactElement => {
   return (
     <Grid
-      id={props.optionKey}
       rows={["1/2", "1/2"]}
       columns={["1/2", "1/2"]}
       fill

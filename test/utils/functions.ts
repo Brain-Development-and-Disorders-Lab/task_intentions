@@ -28,7 +28,6 @@ export const getTrialConfiguration = (display: Display): IntentionsNode => {
     optionTwoPartner: 0,
     typeOne: "",
     typeTwo: "",
-    avatar: 0,
     answer: "Option 1",
     isPractice: false,
     runComputeOperation: false,
