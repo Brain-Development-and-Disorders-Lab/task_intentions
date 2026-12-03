@@ -17,7 +17,7 @@ export const Configuration = {
   // Default manipulations. On Gorilla, `neurocog` replaces these with the manipulations of the
   // same name. In Electron, they are replaced by the values in `config.json`.
   manipulations: {
-    // "default" uses `data/default.csv`, "test" uses the shorter `data/test.csv`
+    // "default" uses every trial in `data/default.csv`, "test" uses the first 10 trials of each stage
     partner: "default",
     // Ask for an 8-digit participant ID at the start
     requireID: false,

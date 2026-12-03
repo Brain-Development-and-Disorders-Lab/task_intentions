@@ -7,7 +7,7 @@ import React, { FC, ReactElement } from "react";
 import { Box, Heading, Layer, Paragraph, WorldMap } from "grommet";
 
 /**
- * Show the closing message
+ * Show the closing message. The redirect notice is not shown in Electron, which does not redirect.
  * @return {ReactElement}
  */
 const End: FC = (): ReactElement => {
@@ -22,9 +22,11 @@ const End: FC = (): ReactElement => {
           <Paragraph margin="small" size="large" fill>
             Thank you for participating in this research.
           </Paragraph>
-          <Paragraph margin="small" size="large" fill>
-            You will be redirected in 5 seconds.
-          </Paragraph>
+          {!window.electron && (
+            <Paragraph margin="small" size="large" fill>
+              You will be redirected in 5 seconds.
+            </Paragraph>
+          )}
         </Box>
       </Layer>
     </>

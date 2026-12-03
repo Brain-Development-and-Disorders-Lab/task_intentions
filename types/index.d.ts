@@ -195,9 +195,22 @@ export type Points = {
   };
 };
 
-// Result of `Compute.submit`. Parameters are [alpha, beta]. `partnerChoices` has one entry per
-// stage two trial: the points of each option from the partner's perspective (`ppt*` for the
-// partner, `par*` for the participant) and the partner's choice, `Ac` (1 or 2).
+// One stage one choice, as passed to the model. `ppt*` are the participant's points and `par*` the
+// partner's in each option, and `Ac` is the selected option (1 or 2).
+export type ModelInput = {
+  ID: string;
+  Trial: number;
+  ppt1: number;
+  par1: number;
+  ppt2: number;
+  par2: number;
+  Ac: number;
+  Phase: number;
+};
+
+// Output of the model. Parameters are [alpha, beta]. `partnerChoices` has one entry per stage two
+// trial: the points of each option from the partner's perspective (`ppt*` for the partner, `par*`
+// for the participant) and the partner's choice, `Ac` (1 or 2).
 export type ModelResponse = {
   participantParameters: number[];
   partnerParameters: number[];
@@ -208,6 +221,11 @@ export type ModelResponse = {
     par2: number;
     Ac: number;
   }[];
+};
+
+// Result of `Compute.runModel`: the model output and the time the model took to run, in ms
+export type ModelResult = ModelResponse & {
+  duration: number;
 };
 
 export type CyberballGameState = {
@@ -412,7 +430,7 @@ export type BackupStorage = {
   data: any[];
 };
 
-// Row of `data/default.csv` or `data/test.csv`. Other columns are not read.
+// Row of `data/default.csv`. Other columns are not read.
 export type Row = {
   // Stage of the trial. Rows of any other value are ignored.
   display: string;

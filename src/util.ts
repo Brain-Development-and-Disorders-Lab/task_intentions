@@ -1,6 +1,7 @@
 /**
  * @file Helper functions: points totals, rendering React to HTML, the local storage backup of the
- * task data, generating partner IDs and status values, and getting the partner status of a stage.
+ * task data, generating partner IDs and status values, getting the partner status of a stage, the
+ * input of the partner model and the matching display time, and ending the experiment on an error.
  *
  * The backup is a list of runs stored under the `Configuration.studyName` key. Each run holds its
  * experiment ID, start time, completed flag, and the data of each trial.
@@ -9,7 +10,7 @@
  */
 import { ReactElement } from "react";
 import { renderToString } from "react-dom/server";
-import type { BackupStorage, Display, Stage } from "types";
+import type { BackupStorage, Dataframe, Display, ModelInput, Stage } from "types";
 import FileSaver from "file-saver";
 import consola from "consola";
 import { randomUniform } from "d3-random";
@@ -88,6 +89,61 @@ export const calculatePoints = (display: Display, column: string): number => {
   consola.debug(pointText);
 
   return points;
+};
+
+/**
+ * Get the participant's stage one choices in the format of the partner model's input
+ * @return {ModelInput[]} one entry per completed 'playerChoice' trial
+ */
+export const getModelInput = (): ModelInput[] =>
+  jsPsych.data
+    .get()
+    .filter({ display: "playerChoice" })
+    .values()
+    .map((row: Dataframe) => ({
+      ID: "NA",
+      Trial: row.trial_number,
+      ppt1: row.playerPoints_option1,
+      par1: row.partnerPoints_option1,
+      ppt2: row.playerPoints_option2,
+      par2: row.partnerPoints_option2,
+      Ac: row.selectedOption_player,
+      Phase: 1,
+    }));
+
+/**
+ * Get a random display time for a 'Loading' screen matching the participant with a partner
+ * @return {number} 11-16 s, in ms
+ */
+export const getMatchingDuration = (): number => 10000 + (1 + Math.random() * 5) * 1000;
+
+// Set once the data has been saved after an error, and once the error screen is shown
+let isDataSavedOnError = false;
+let isErrorShown = false;
+
+/**
+ * In Electron, save the data collected so far to the Downloads folder as `<experimentID>_data.csv`,
+ * at most once. Otherwise the data is saved only when the experiment finishes. Does nothing on
+ * Gorilla, which receives each trial when it finishes.
+ */
+export const saveDataOnError = (): void => {
+  if (!window.electron || isDataSavedOnError) return;
+  isDataSavedOnError = true;
+  jsPsych.data.get().localSave("csv", `${window.Experiment.getState().get("experimentID")}_data.csv`);
+};
+
+/**
+ * Stop the experiment with an error: save the data (Electron), then show the `neurocog` error
+ * screen. Only the first error is shown.
+ * @param {unknown} error the error
+ */
+export const endWithError = (error: unknown): void => {
+  if (isErrorShown) return;
+  isErrorShown = true;
+  const reason = error instanceof Error ? error : new Error(String(error));
+  consola.error(reason);
+  saveDataOnError();
+  window.Experiment.invokeError(reason);
 };
 
 /**

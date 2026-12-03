@@ -1,20 +1,18 @@
 /**
- * @file Tests for the `Compute` class, with WebR mocked.
+ * @file Tests for the `Compute` class, with WebR mocked: the WebR setup steps, the model run, the
+ * checks on the model result, the time limits, and the errors reported for each step.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
-
-import Compute, { shouldUseOfflinePackages } from "src/classes/Compute";
+import Compute, { ComputeError, shouldUseOfflinePackages } from "src/classes/Compute";
+import type { ModelInput } from "types";
 
 // Mock WebR
 import { WebR } from "webr";
 jest.mock("webr");
 
-// Mock consola with LogLevel
+// Mock consola, including the `LogLevel` read by `src/configuration`
 jest.mock("consola", () => ({
-  LogLevel: {
-    Verbose: 0,
-    Error: 1,
-  },
+  LogLevel: { Verbose: 0, Error: 1 },
   start: jest.fn(),
   success: jest.fn(),
   error: jest.fn(),
@@ -23,63 +21,54 @@ jest.mock("consola", () => ({
   debug: jest.fn(),
 }));
 
-// Mock performance API
-const mockPerformance = {
-  now: jest.fn(() => Date.now()),
-};
-Object.defineProperty(window, "performance", {
-  value: mockPerformance,
-  writable: true,
-});
+// The R packages checked after installation
+const REQUIRED_PACKAGES = ["matlab", "jsonlite", "doParallel", "dplyr", "logger"];
 
-// Mock WebRDataJsNode
-const mockWebRDataJsNode = {
+// Time limit of each step, in ms
+const TIME_LIMIT = 3 * 60 * 1000;
+
+// Stage one choices passed to the model
+const CHOICES: ModelInput[] = [{ ID: "NA", Trial: 1, ppt1: 6, par1: 6, ppt2: 10, par2: 6, Ac: 2, Phase: 1 }];
+
+/**
+ * Create the value returned by `toJs` for the list returned by `model_wrapper`
+ * @param {object} overrides values to replace
+ * @return {object} the list: participant parameters, partner parameters, and partner choices
+ */
+const modelOutput = ({
+  participant = [1, -0.25],
+  partner = ["16 8"],
+  ac = [1, 2],
+}: {
+  participant?: unknown[];
+  partner?: unknown[];
+  ac?: unknown[];
+} = {}) => ({
   values: [
-    {
-      values: [1.5, 2.3, 0.8, 1.2], // participant parameters
-    },
-    {
-      values: ["10.5 -15.2"], // partner parameters as string
-    },
+    { values: participant },
+    { values: partner },
     {
       values: [
-        {
-          values: [8, 6, 6, 8, 8, 6, 6, 8, 8, 6], // ppt1 values
-        },
-        {
-          values: [6, 8, 8, 6, 6, 8, 8, 6, 6, 8], // par1 values
-        },
-        {
-          values: [6, 8, 8, 6, 6, 8, 8, 6, 6, 8], // ppt2 values
-        },
-        {
-          values: [8, 6, 6, 8, 8, 6, 6, 8, 8, 6], // par2 values
-        },
-        {
-          values: [1, 2, 1, 2, 1, 2, 1, 2, 1, 2], // Ac values
-        },
+        { values: [8, 6].slice(0, ac.length) }, // ppt1
+        { values: [6, 8].slice(0, ac.length) }, // par1
+        { values: [6, 8].slice(0, ac.length) }, // ppt2
+        { values: [8, 6].slice(0, ac.length) }, // par2
+        { values: ac }, // Ac
       ],
     },
   ],
+});
+
+// Mock WebR instance, reset before each test
+const webR = {
+  init: jest.fn(),
+  installPackages: jest.fn(),
+  evalRVoid: jest.fn(),
+  evalRBoolean: jest.fn(),
+  evalR: jest.fn(),
+  destroy: jest.fn(),
 };
-
-// Mock WebR instance
-const mockWebRInstance = {
-  init: jest.fn().mockResolvedValue(undefined),
-  evalR: jest.fn().mockResolvedValue({
-    toJs: jest.fn().mockResolvedValue(mockWebRDataJsNode),
-  }),
-  installPackages: jest.fn().mockResolvedValue(undefined),
-};
-
-// Mock WebR constructor
-(WebR as jest.MockedClass<typeof WebR>).mockImplementation(() => mockWebRInstance as unknown as WebR);
-
-// Import consola after mocking
-import consola from "consola";
-
-// Get the mocked consola
-const mockConsola = consola as jest.Mocked<typeof consola>;
+(WebR as jest.MockedClass<typeof WebR>).mockImplementation(() => webR as unknown as WebR);
 
 /**
  * Run as in Electron, which uses the offline packages, or as on Gorilla, which uses the CDN
@@ -89,523 +78,204 @@ const setElectron = (isElectron: boolean) => {
   window.electron = isElectron ? ({} as Window["electron"]) : undefined;
 };
 
-describe("Compute", () => {
-  let compute: Compute;
+beforeEach(() => {
+  jest.clearAllMocks();
+  webR.init.mockResolvedValue(undefined);
+  webR.installPackages.mockResolvedValue(undefined);
+  webR.evalRVoid.mockResolvedValue(undefined);
+  webR.evalRBoolean.mockResolvedValue(true);
+  webR.evalR.mockResolvedValue({ toJs: jest.fn().mockResolvedValue(modelOutput()) });
+  webR.destroy.mockResolvedValue(undefined);
+});
 
-  beforeEach(() => {
-    // Reset all mocks
-    jest.clearAllMocks();
-    mockPerformance.now.mockReturnValue(1000);
+afterEach(() => {
+  setElectron(false);
+  jest.useRealTimers();
+});
 
-    // Reset WebR instance mock
-    Object.assign(mockWebRInstance, {
-      init: jest.fn().mockResolvedValue(undefined),
-      evalR: jest.fn().mockResolvedValue({
-        toJs: jest.fn().mockResolvedValue(mockWebRDataJsNode),
-      }),
-      installPackages: jest.fn().mockResolvedValue(undefined),
+describe("shouldUseOfflinePackages", () => {
+  test("is true in Electron", () => {
+    setElectron(true);
+    expect(shouldUseOfflinePackages()).toBe(true);
+  });
+
+  test("is false outside Electron and the development server", () => {
+    expect(shouldUseOfflinePackages()).toBe(false);
+  });
+});
+
+describe("constructor", () => {
+  test("loads WebR from the build in Electron", () => {
+    setElectron(true);
+    new Compute();
+    expect(WebR).toHaveBeenCalledWith({
+      repoUrl: new URL("packages", document.baseURI).href,
+      baseUrl: new URL("webr/", document.baseURI).href,
     });
   });
 
-  afterEach(() => {
-    setElectron(false);
+  test("loads WebR from the CDN outside Electron", () => {
+    new Compute();
+    expect(WebR).toHaveBeenCalledWith({});
+  });
+});
+
+describe("setup", () => {
+  test("installs the offline packages, checks them, then loads the model script", async () => {
+    setElectron(true);
+    const duration = await new Compute().setup();
+
+    expect(webR.init).toHaveBeenCalledTimes(1);
+    expect(webR.installPackages).not.toHaveBeenCalled();
+    expect(webR.evalRVoid).toHaveBeenCalledTimes(2);
+    expect(webR.evalRVoid.mock.calls[0][0]).toContain('webr::install("matlab")');
+    expect(webR.evalRVoid.mock.calls[1][0]).toContain("model_wrapper <- function");
+    for (const name of REQUIRED_PACKAGES) {
+      expect(webR.evalRBoolean).toHaveBeenCalledWith(`requireNamespace("${name}", quietly = TRUE)`);
+    }
+    expect(duration).toBeGreaterThanOrEqual(0);
   });
 
-  describe("shouldUseOfflinePackages", () => {
-    test("is true in Electron", () => {
-      setElectron(true);
-      expect(shouldUseOfflinePackages()).toBe(true);
-    });
+  test("installs the packages from the CDN outside Electron", async () => {
+    await new Compute().setup();
 
-    test("is false outside Electron and the development server", () => {
-      setElectron(false);
-      expect(shouldUseOfflinePackages()).toBe(false);
-    });
+    expect(webR.installPackages).toHaveBeenCalledWith(REQUIRED_PACKAGES);
+    expect(webR.evalRVoid).toHaveBeenCalledTimes(1);
   });
 
-  describe("Constructor", () => {
-    test("should initialize with offline packages in Electron", () => {
-      setElectron(true);
+  test("sets up WebR only once", async () => {
+    const compute = new Compute();
+    const first = compute.setup();
+    const second = compute.setup();
 
-      compute = new Compute();
-
-      expect(WebR).toHaveBeenCalledWith({
-        repoUrl: new URL("packages", document.baseURI).href,
-        baseUrl: new URL("webr/", document.baseURI).href,
-      });
-      expect(compute.isReady()).toBe(false);
-    });
-
-    test("should initialize with empty config outside Electron", () => {
-      setElectron(false);
-
-      compute = new Compute();
-
-      expect(WebR).toHaveBeenCalledWith({});
-      expect(compute.isReady()).toBe(false);
-    });
-
-    test("should initialize ready state as false", () => {
-      compute = new Compute();
-      expect(compute.isReady()).toBe(false);
-    });
+    expect(second).toBe(first);
+    await first;
+    expect(webR.init).toHaveBeenCalledTimes(1);
   });
 
-  describe("Setup Method", () => {
-    beforeEach(() => {
-      compute = new Compute();
-    });
+  test.each([
+    ["starting WebR", () => webR.init.mockRejectedValue(new Error("worker failed"))],
+    ["installing the R packages", () => webR.installPackages.mockRejectedValue(new Error("network error"))],
+    ["loading the model script", () => webR.evalRVoid.mockRejectedValue(new Error("syntax error"))],
+  ])("reports a failure while %s", async (step, fail) => {
+    fail();
+    const setup = new Compute().setup();
 
-    test("should setup successfully with offline packages", async () => {
-      setElectron(true);
-      compute = new Compute();
-
-      await compute.setup();
-
-      expect(mockWebRInstance.init).toHaveBeenCalledTimes(1);
-      expect(mockWebRInstance.evalR).toHaveBeenCalledTimes(2); // INSTALL_PACKAGES + FUNCTIONS
-      expect(mockConsola.start).toHaveBeenCalledWith("Using offline packages...");
-      expect(mockConsola.success).toHaveBeenCalledWith("Offline packages installed successfully");
-      expect(compute.isReady()).toBe(true);
-    });
-
-    test("should setup successfully with online packages", async () => {
-      setElectron(false);
-      compute = new Compute();
-
-      await compute.setup();
-
-      expect(mockWebRInstance.init).toHaveBeenCalledTimes(1);
-      expect(mockWebRInstance.installPackages).toHaveBeenCalledWith([
-        "matlab",
-        "jsonlite",
-        "doParallel",
-        "dplyr",
-        "logger",
-      ]);
-      expect(mockWebRInstance.evalR).toHaveBeenCalledTimes(1); // Only FUNCTIONS
-      expect(mockConsola.start).toHaveBeenCalledWith("Using online packages...");
-      expect(mockConsola.success).toHaveBeenCalledWith("Online packages installed successfully");
-      expect(compute.isReady()).toBe(true);
-    });
-
-    test("should handle offline package installation errors", async () => {
-      setElectron(true);
-      compute = new Compute();
-      const error = new Error("Package installation failed");
-      mockWebRInstance.evalR.mockRejectedValueOnce(error);
-
-      await compute.setup();
-
-      expect(mockConsola.error).toHaveBeenCalledWith(error);
-      expect(compute.isReady()).toBe(true); // Should still be ready after error handling
-    });
-
-    test("should handle online package installation errors", async () => {
-      setElectron(false);
-      compute = new Compute();
-      const error = new Error("Online package installation failed");
-      mockWebRInstance.installPackages.mockRejectedValueOnce(error);
-
-      await expect(compute.setup()).rejects.toThrow("Online package installation failed");
-      expect(compute.isReady()).toBe(false);
-    });
-
-    test("should handle WebR initialization errors", async () => {
-      const error = new Error("WebR initialization failed");
-      mockWebRInstance.init.mockRejectedValueOnce(error);
-
-      await expect(compute.setup()).rejects.toThrow("WebR initialization failed");
-      expect(compute.isReady()).toBe(false);
-    });
+    await expect(setup).rejects.toThrow(ComputeError);
+    await expect(setup).rejects.toThrow(`The partner model failed while ${step}`);
   });
 
-  describe("Submit Method", () => {
-    beforeEach(async () => {
-      compute = new Compute();
-      await compute.setup();
-    });
+  test("reports a failure to install the offline packages", async () => {
+    setElectron(true);
+    webR.evalRVoid.mockRejectedValueOnce(new Error("repository not found"));
 
-    test("should submit with empty data successfully", async () => {
-      const result = await compute.submit([]);
-
-      expect(mockWebRInstance.evalR).toHaveBeenCalledWith(expect.stringContaining("model_wrapper(fromJSON('["));
-      expect(mockConsola.success).toHaveBeenCalledWith(expect.stringContaining("Compute complete after"));
-
-      expect(result).toEqual({
-        participantParameters: [1.5, 2.3, 0.8, 1.2],
-        partnerParameters: [10.5, -15.2],
-        partnerChoices: expect.arrayContaining([
-          expect.objectContaining({
-            ppt1: expect.any(Number),
-            par1: expect.any(Number),
-            ppt2: expect.any(Number),
-            par2: expect.any(Number),
-            Ac: expect.any(Number),
-          }),
-        ]),
-      });
-    });
-
-    test("should submit with real data successfully", async () => {
-      const realData = [
-        { ID: "REAL_001", Trial: 1, ppt1: 5, par1: 7, ppt2: 8, par2: 6, Ac: 1, Phase: 1 },
-        { ID: "REAL_002", Trial: 2, ppt1: 6, par1: 6, ppt2: 7, par2: 7, Ac: 2, Phase: 1 },
-      ];
-
-      const result = await compute.submit(realData);
-
-      expect(mockWebRInstance.evalR).toHaveBeenCalledWith(
-        expect.stringContaining('model_wrapper(fromJSON(\'[{"ID":"REAL_001"')
-      );
-      expect(result).toBeDefined();
-      expect(result.participantParameters).toBeDefined();
-      expect(result.partnerParameters).toBeDefined();
-      expect(result.partnerChoices).toBeDefined();
-    });
-
-    test("should handle WebR evaluation errors", async () => {
-      const error = new Error("R evaluation failed");
-      mockWebRInstance.evalR.mockRejectedValueOnce(error);
-
-      await expect(compute.submit([])).rejects.toThrow("R evaluation failed");
-    });
-
-    test("should handle toJs conversion errors", async () => {
-      const error = new Error("toJs conversion failed");
-      mockWebRInstance.evalR.mockResolvedValueOnce({
-        toJs: jest.fn().mockRejectedValue(error),
-      });
-
-      await expect(compute.submit([])).rejects.toThrow("toJs conversion failed");
-    });
-
-    test("should measure execution time correctly", async () => {
-      mockPerformance.now
-        .mockReturnValueOnce(1000) // Start time
-        .mockReturnValueOnce(2500); // End time
-
-      await compute.submit([]);
-
-      expect(mockConsola.success).toHaveBeenCalledWith("Compute complete after 1500ms");
-    });
-
-    test("should handle empty data array", async () => {
-      const result = await compute.submit([]);
-
-      expect(mockWebRInstance.evalR).toHaveBeenCalledWith(expect.stringContaining("model_wrapper(fromJSON('[]'))"));
-      expect(result).toBeDefined();
-    });
-
-    test("should handle large data arrays", async () => {
-      const largeData = Array.from({ length: 100 }, (_, i) => ({
-        ID: `LARGE_${i}`,
-        Trial: i + 1,
-        ppt1: Math.floor(Math.random() * 10) + 1,
-        par1: Math.floor(Math.random() * 10) + 1,
-        ppt2: Math.floor(Math.random() * 10) + 1,
-        par2: Math.floor(Math.random() * 10) + 1,
-        Ac: Math.floor(Math.random() * 2) + 1,
-        Phase: 1,
-      }));
-
-      const result = await compute.submit(largeData);
-
-      expect(result).toBeDefined();
-      expect(mockWebRInstance.evalR).toHaveBeenCalledWith(
-        expect.stringContaining('model_wrapper(fromJSON(\'[{"ID":"LARGE_0"')
-      );
-    });
+    await expect(new Compute().setup()).rejects.toThrow(
+      "The partner model failed while installing the R packages: repository not found"
+    );
+    expect(webR.evalRVoid).toHaveBeenCalledTimes(1);
   });
 
-  describe("ParseResponse Method (Private)", () => {
-    beforeEach(async () => {
-      compute = new Compute();
-      await compute.setup();
-    });
+  test("reports a package that was not installed", async () => {
+    webR.evalRBoolean.mockImplementation(async (code: string) => !code.includes('"dplyr"'));
 
-    test("should parse response with valid data structure", async () => {
-      const result = await compute.submit([]);
-
-      expect(result.participantParameters).toEqual([1.5, 2.3, 0.8, 1.2]);
-      expect(result.partnerParameters).toEqual([10.5, -15.2]);
-      expect(result.partnerChoices).toHaveLength(10);
-      expect(result.partnerChoices[0]).toEqual({
-        ppt1: 8,
-        par1: 6,
-        ppt2: 6,
-        par2: 8,
-        Ac: 1,
-      });
-    });
-
-    test("should handle malformed partner parameters string", async () => {
-      const malformedData = {
-        values: [
-          { values: [1.5, 2.3, 0.8, 1.2] },
-          { values: ["invalid string"] }, // Invalid partner parameters
-          mockWebRDataJsNode.values[2], // Valid partner choices
-        ],
-      };
-
-      // Create a new mock for this specific test
-      const mockEvalR = jest.fn().mockResolvedValue({
-        toJs: jest.fn().mockResolvedValue(malformedData),
-      });
-
-      // Temporarily replace the mock
-      const originalEvalR = mockWebRInstance.evalR;
-      mockWebRInstance.evalR = mockEvalR;
-
-      const result = await compute.submit([]);
-
-      // Restore original mock
-      mockWebRInstance.evalR = originalEvalR;
-
-      expect(result.partnerParameters).toEqual([NaN, NaN]); // Should handle parseFloat failure for both words
-    });
-
-    test("should handle empty partner choices", async () => {
-      const emptyChoicesData = {
-        values: [
-          { values: [1.5, 2.3, 0.8, 1.2] },
-          { values: ["10.5 -15.2"] },
-          {
-            values: [
-              { values: [] }, // Empty arrays
-              { values: [] },
-              { values: [] },
-              { values: [] },
-              { values: [] },
-            ],
-          },
-        ],
-      };
-
-      mockWebRInstance.evalR.mockResolvedValueOnce({
-        toJs: jest.fn().mockResolvedValue(emptyChoicesData),
-      });
-
-      const result = await compute.submit([]);
-
-      expect(result.partnerChoices).toEqual([]);
-    });
+    await expect(new Compute().setup()).rejects.toThrow(
+      "The partner model failed while checking the R packages: R package 'dplyr' is not installed"
+    );
+    expect(webR.evalRVoid).not.toHaveBeenCalled();
   });
 
-  describe("Performance Scenarios", () => {
-    beforeEach(async () => {
-      compute = new Compute();
-      await compute.setup();
+  test("reports a setup that stalls", async () => {
+    jest.useFakeTimers();
+    webR.init.mockReturnValue(new Promise(() => undefined));
+    const setup = new Compute().setup();
+
+    jest.advanceTimersByTime(TIME_LIMIT);
+    await expect(setup).rejects.toThrow(
+      "The partner model failed while starting WebR: did not finish within 180 seconds"
+    );
+  });
+});
+
+describe("runModel", () => {
+  test("passes the choices to the model and returns its result", async () => {
+    const result = await new Compute().runModel(CHOICES);
+
+    expect(webR.evalR).toHaveBeenCalledWith("model_wrapper(fromJSON(choices))", {
+      env: { choices: JSON.stringify(CHOICES) },
     });
-
-    test("should handle high hardware spec conditions", async () => {
-      // Simulate high-performance hardware with fast execution
-      mockPerformance.now.mockReturnValueOnce(1000).mockReturnValueOnce(1050); // 50ms execution time
-
-      const result = await compute.submit([]);
-
-      expect(mockConsola.success).toHaveBeenCalledWith("Compute complete after 50ms");
-      expect(result).toBeDefined();
-    });
-
-    test("should handle low hardware spec conditions", async () => {
-      // Simulate low-performance hardware with slow execution
-      mockPerformance.now.mockReturnValueOnce(1000).mockReturnValueOnce(10000); // 9 second execution time
-
-      const result = await compute.submit([]);
-
-      expect(mockConsola.success).toHaveBeenCalledWith("Compute complete after 9000ms");
-      expect(result).toBeDefined();
-    });
-
-    test("should handle memory constraints", async () => {
-      // Simulate memory pressure by creating large data
-      const memoryIntensiveData = Array.from({ length: 1000 }, (_, i) => ({
-        ID: `MEMORY_${i}`,
-        Trial: i + 1,
-        ppt1: Math.floor(Math.random() * 10) + 1,
-        par1: Math.floor(Math.random() * 10) + 1,
-        ppt2: Math.floor(Math.random() * 10) + 1,
-        par2: Math.floor(Math.random() * 10) + 1,
-        Ac: Math.floor(Math.random() * 2) + 1,
-        Phase: 1,
-        // Add extra data to simulate memory pressure
-        extraData: "x".repeat(1000),
-      }));
-
-      const result = await compute.submit(memoryIntensiveData);
-
-      expect(result).toBeDefined();
-      expect(mockWebRInstance.evalR).toHaveBeenCalledWith(
-        expect.stringContaining('model_wrapper(fromJSON(\'[{"ID":"MEMORY_0"')
-      );
-    });
-
-    test("should handle concurrent requests", async () => {
-      // Simulate multiple concurrent requests
-      const promises = Array.from({ length: 5 }, (_, i) =>
-        compute.submit([{ ID: `CONCURRENT_${i}`, Trial: 1, ppt1: 5, par1: 7, ppt2: 8, par2: 6, Ac: 1, Phase: 1 }])
-      );
-
-      const results = await Promise.all(promises);
-
-      expect(results).toHaveLength(5);
-      results.forEach(result => {
-        expect(result).toBeDefined();
-        expect(result.participantParameters).toBeDefined();
-        expect(result.partnerParameters).toBeDefined();
-        expect(result.partnerChoices).toBeDefined();
-      });
-    });
+    expect(webR.destroy).toHaveBeenCalledTimes(1);
+    expect(result.participantParameters).toEqual([1, -0.25]);
+    expect(result.partnerParameters).toEqual([16, 8]);
+    expect(result.partnerChoices).toEqual([
+      { ppt1: 8, par1: 6, ppt2: 6, par2: 8, Ac: 1 },
+      { ppt1: 6, par1: 8, ppt2: 8, par2: 6, Ac: 2 },
+    ]);
+    expect(result.duration).toBeGreaterThanOrEqual(0);
   });
 
-  describe("Error Handling and Edge Cases", () => {
-    beforeEach(async () => {
-      compute = new Compute();
-      await compute.setup();
-    });
+  test("waits for the setup before running", async () => {
+    let finishInit: () => void = () => undefined;
+    webR.init.mockReturnValue(new Promise<void>(resolve => (finishInit = resolve)));
+    const compute = new Compute();
+    compute.setup();
+    const model = compute.runModel(CHOICES);
 
-    test("should handle undefined data", async () => {
-      const result = await compute.submit(undefined as unknown as unknown[]);
+    await Promise.resolve();
+    expect(webR.evalR).not.toHaveBeenCalled();
 
-      expect(mockWebRInstance.evalR).toHaveBeenCalledWith(
-        expect.stringContaining("model_wrapper(fromJSON('undefined'))")
-      );
-      expect(result).toBeDefined();
-    });
-
-    test("should handle null data", async () => {
-      const result = await compute.submit(null as unknown as unknown[]);
-
-      expect(mockWebRInstance.evalR).toHaveBeenCalledWith(expect.stringContaining("model_wrapper(fromJSON('null'))"));
-      expect(result).toBeDefined();
-    });
-
-    test("should handle non-array data", async () => {
-      const result = await compute.submit({ invalid: "data" } as unknown as unknown[]);
-
-      expect(mockWebRInstance.evalR).toHaveBeenCalledWith(
-        expect.stringContaining('model_wrapper(fromJSON(\'{"invalid":"data"}\'))')
-      );
-      expect(result).toBeDefined();
-    });
-
-    test("should handle data with missing required fields", async () => {
-      const incompleteData = [
-        { ID: "INCOMPLETE_001", Trial: 1 }, // Missing required fields
-        { Trial: 2, ppt1: 5, par1: 7, ppt2: 8, par2: 6, Ac: 1, Phase: 1 }, // Missing ID
-      ];
-
-      const result = await compute.submit(incompleteData);
-
-      expect(result).toBeDefined();
-      expect(mockWebRInstance.evalR).toHaveBeenCalledWith(
-        expect.stringContaining('model_wrapper(fromJSON(\'[{"ID":"INCOMPLETE_001"')
-      );
-    });
-
-    test("should handle WebR not initialized", async () => {
-      const uninitializedCompute = new Compute();
-
-      // Mock WebR to throw an error when not initialized
-      mockWebRInstance.evalR.mockRejectedValueOnce(new Error("WebR not initialized"));
-
-      await expect(uninitializedCompute.submit([])).rejects.toThrow("WebR not initialized");
-    });
-
-    test("should handle invalid JSON in R response", async () => {
-      const invalidJsonData = {
-        values: [
-          { values: [1.5, 2.3, 0.8, 1.2] },
-          { values: ["invalid json response"] },
-          { values: "not an array" }, // Invalid structure
-        ],
-      };
-
-      mockWebRInstance.evalR.mockResolvedValueOnce({
-        toJs: jest.fn().mockResolvedValue(invalidJsonData),
-      });
-
-      await expect(compute.submit([])).rejects.toThrow();
-    });
+    finishInit();
+    await model;
+    expect(webR.evalR).toHaveBeenCalledTimes(1);
   });
 
-  describe("Configuration Variations", () => {
-    test("should work both in and outside Electron", async () => {
-      setElectron(true);
-      const compute1 = new Compute();
-      await compute1.setup();
+  test("runs the model only once", async () => {
+    const compute = new Compute();
+    const first = compute.runModel(CHOICES);
 
-      setElectron(false);
-      const compute2 = new Compute();
-      await compute2.setup();
-
-      expect(compute1.isReady()).toBe(true);
-      expect(compute2.isReady()).toBe(true);
-    });
-
-    test("should keep the package source chosen when created", async () => {
-      setElectron(true);
-      compute = new Compute();
-      setElectron(false);
-
-      await compute.setup();
-      expect(mockConsola.start).toHaveBeenCalledWith("Using offline packages...");
-    });
+    expect(compute.runModel([])).toBe(first);
+    await first;
+    expect(webR.evalR).toHaveBeenCalledTimes(1);
   });
 
-  describe("Integration Tests", () => {
-    test("should complete full workflow from setup to submit", async () => {
-      compute = new Compute();
+  test("reports a failed setup", async () => {
+    webR.init.mockRejectedValue(new Error("worker failed"));
 
-      // Verify initial state
-      expect(compute.isReady()).toBe(false);
+    await expect(new Compute().runModel(CHOICES)).rejects.toThrow("while starting WebR: worker failed");
+    expect(webR.evalR).not.toHaveBeenCalled();
+  });
 
-      // Setup
-      await compute.setup();
-      expect(compute.isReady()).toBe(true);
+  test("reports an R error", async () => {
+    webR.evalR.mockRejectedValue(new Error("object 'x' not found"));
 
-      // Submit with test data
-      const result = await compute.submit([]);
+    await expect(new Compute().runModel(CHOICES)).rejects.toThrow(
+      "The partner model failed while running the model: object 'x' not found"
+    );
+  });
 
-      // Verify result structure
-      expect(result).toHaveProperty("participantParameters");
-      expect(result).toHaveProperty("partnerParameters");
-      expect(result).toHaveProperty("partnerChoices");
-      expect(Array.isArray(result.participantParameters)).toBe(true);
-      expect(Array.isArray(result.partnerParameters)).toBe(true);
-      expect(Array.isArray(result.partnerChoices)).toBe(true);
-    });
+  test("reports a model that stalls", async () => {
+    const compute = new Compute();
+    await compute.setup();
+    jest.useFakeTimers();
+    webR.evalR.mockReturnValue(new Promise(() => undefined));
+    const model = compute.runModel(CHOICES);
 
-    test("should handle multiple setup calls", async () => {
-      compute = new Compute();
+    // Let `runModel` pass the completed setup and start the model
+    await Promise.resolve();
+    await Promise.resolve();
+    jest.advanceTimersByTime(TIME_LIMIT);
+    await expect(model).rejects.toThrow("while running the model: did not finish within 180 seconds");
+  });
 
-      await compute.setup();
-      expect(compute.isReady()).toBe(true);
+  test.each([
+    ["participant parameters that are not two numbers", { participant: [1] }, "invalid participant parameters"],
+    ["partner parameters that are not two numbers", { partner: ["16 x"] }, "invalid partner parameters"],
+    ["no partner choices", { ac: [] }, "no partner choices"],
+    ["a partner choice that is not 1 or 2", { ac: [1, 3] }, "invalid partner choice 2"],
+  ])("rejects a result with %s", async (_description, output, message) => {
+    webR.evalR.mockResolvedValue({ toJs: jest.fn().mockResolvedValue(modelOutput(output)) });
 
-      // Second setup call should not break anything
-      await compute.setup();
-      expect(compute.isReady()).toBe(true);
-
-      // Should still work after multiple setups
-      const result = await compute.submit([]);
-      expect(result).toBeDefined();
-    });
-
-    test("should handle rapid successive submissions", async () => {
-      compute = new Compute();
-      await compute.setup();
-
-      const submissions = Array.from({ length: 10 }, (_, i) =>
-        compute.submit([{ ID: `RAPID_${i}`, Trial: 1, ppt1: 5, par1: 7, ppt2: 8, par2: 6, Ac: 1, Phase: 1 }])
-      );
-
-      const results = await Promise.all(submissions);
-
-      expect(results).toHaveLength(10);
-      results.forEach(result => {
-        expect(result).toBeDefined();
-      });
-    });
+    await expect(new Compute().runModel(CHOICES)).rejects.toThrow(
+      `The partner model failed while reading the model result: ${message}`
+    );
   });
 });
