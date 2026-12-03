@@ -125,7 +125,7 @@ const DASS: FC<Screens.DASS> = (props: Screens.DASS): ReactElement => {
     <>
       {showModal && (
         <Layer onEsc={() => setShowModal(false)} onClickOutside={() => setShowModal(false)} responsive={false} modal>
-          <Box pad={"small"} gap={"medium"} width={"medium"} background={"white"} round={"small"}>
+          <Box pad={"small"} gap={"medium"} width={"medium"} background={"screen"} round={"small"}>
             <Heading level={3} margin={"none"} textAlign={"center"}>
               Unanswered Questions
             </Heading>

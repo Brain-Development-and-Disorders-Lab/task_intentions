@@ -184,7 +184,7 @@ const Cyberball: FC<Screens.Cyberball> = (props: Screens.Cyberball): ReactElemen
     <Box
       width={`${Configuration.cyberball.viewWidth}px`}
       height={`${Configuration.cyberball.viewHeight}px`}
-      background="white"
+      background="screen"
       border={{ color: "#CCCCCC", size: "2px" }}
       style={{ position: "relative", margin: "0 auto", borderRadius: "10px" }}
     >
