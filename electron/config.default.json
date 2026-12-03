@@ -20,5 +20,12 @@
     "enableFullscreen": true,
     "enablePreviousExperimentPrompt": false,
     "enableTutorialOverlay": true
+  },
+  "bindings": {
+    "PREVIOUS": "1",
+    "NEXT": "2",
+    "SELECT": "3",
+    "SIGNAL": "5",
+    "CONTINUE": "c"
   }
 }

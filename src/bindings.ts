@@ -1,6 +1,7 @@
 /**
  * @file Key bindings for button-box input (`useButtonInput`), the MRI trigger signal, and the
- * facilitator continue key.
+ * facilitator continue key. In Electron, they are replaced by the values in the `bindings`
+ * section of `config.json`, so each must stay a single character.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
 

@@ -51,6 +51,7 @@ import "src/plugin";
 if (window.electron) {
   Object.assign(Configuration.manipulations, window.electron.config.manipulations);
   Object.assign(Configuration.features, window.electron.config.features);
+  Object.assign(BINDINGS, window.electron.config.bindings);
 }
 
 // Applies the Gorilla manipulations when running on Gorilla, and sets `window.Experiment`

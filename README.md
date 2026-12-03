@@ -60,6 +60,22 @@ Manipulations are set in Gorilla, or in `config.json` for the desktop app. Defau
 
 The features `enableFullscreen`, `enablePreviousExperimentPrompt` and `enableTutorialOverlay` are set at build time and can be changed in `config.json`. See [Configuration](https://github.com/Brain-Development-and-Disorders-Lab/task_intentions/wiki/Configuration).
 
+In the desktop app, the keys can be changed in the optional `bindings` section of `config.json`. Any key left out keeps its default. Each key must be a single character, matched case-sensitively, and no two may be the same.
+
+| Binding    | Default | Action                                                  |
+| ---------- | ------- | ------------------------------------------------------- |
+| `PREVIOUS` | `"1"`   | Select the previous element or instructions page        |
+| `NEXT`     | `"2"`   | Select the next element or instructions page            |
+| `SELECT`   | `"3"`   | Interact with the selected element                      |
+| `SIGNAL`   | `"5"`   | MRI trigger, recorded in every run                      |
+| `CONTINUE` | `"c"`   | Facilitator key to leave the facilitator waiting screen |
+
+For example, for a scanner that sends `t`:
+
+```json
+{ "bindings": { "SIGNAL": "t" } }
+```
+
 ## Development
 
 Requires Node.js 22 or later and [pnpm](https://pnpm.io/) (`npm i -g pnpm`).
