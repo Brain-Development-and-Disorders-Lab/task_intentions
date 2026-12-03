@@ -4,7 +4,7 @@
  */
 import React from "react";
 
-import { waitFor, screen } from "@testing-library/react";
+import { fireEvent, waitFor, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 
 import { render } from "test/utils/functions";
@@ -21,6 +21,8 @@ import { Experiment } from "neurocog";
 jest.mock("neurocog");
 
 import { RecursivePartial, Screens } from "types";
+import { Configuration } from "src/configuration";
+import { BINDINGS } from "src/bindings";
 
 // Setup the Experiment instances
 beforeEach(() => {
@@ -49,5 +51,32 @@ test("loads and displays Summary screen", async () => {
   // upon first rendering the screen
   await waitFor(() => {
     expect(screen.getAllByText("0")).not.toBe(null);
+  });
+});
+
+describe("Button input", () => {
+  afterEach(() => {
+    Configuration.manipulations.useButtonInput = false;
+  });
+
+  test("continues with `SELECT`", async () => {
+    Configuration.manipulations.useButtonInput = true;
+    const handler = jest.fn();
+    render(<Wrapper display={"summary"} props={{ trial_number: 0, display: "summary", handler }} />);
+    await screen.findByText("Summary");
+
+    fireEvent.keyDown(document, { key: BINDINGS.SELECT });
+
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  test("ignores `SELECT` without button input", async () => {
+    const handler = jest.fn();
+    render(<Wrapper display={"summary"} props={{ trial_number: 0, display: "summary", handler }} />);
+    await screen.findByText("Summary");
+
+    fireEvent.keyDown(document, { key: BINDINGS.SELECT });
+
+    expect(handler).not.toHaveBeenCalled();
   });
 });
