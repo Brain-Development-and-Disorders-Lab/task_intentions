@@ -28,9 +28,9 @@ export const Theme = {
         dark: "#444444",
         light: "#CCCCCC",
       },
-      // Outline of the selected element when `useButtonInput` is enabled. Black, the only colour that
-      // stands out against both `screen` and `optionBackground`
-      selectedElement: "#000000",
+      // Outline of the selected element when `useButtonInput` is enabled. Matches the outline used by
+      // the `jspsych-attention-check` plugin
+      selectedElement: "lightgray",
     },
     focus: {
       border: {

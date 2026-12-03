@@ -317,7 +317,7 @@ if (manipulations.useButtonInput) {
               Controls
             </Heading>
             <Paragraph size={"large"} margin={"small"} fill>
-              When interacting with the game interface, the currently selected element will be highlighted with a black
+              When interacting with the game interface, the currently selected element will be highlighted with a gray
               outline. An example is shown below:
             </Paragraph>
             <Box
