@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Offline desktop app for Windows (x64) and macOS (universal), built with Electron. Settings are read from `config.json` beside the app, and each run saves `<experimentID>_config.json` and `<experimentID>_data.csv` to the Downloads folder.
 - Release workflow: pushing a version tag builds both apps and the Gorilla bundle and publishes them as a GitHub release.
 - Test that `electron/config.default.json` matches the manipulations and features in `src/configuration.ts`.
+- The desktop app checks the `partner` value in `config.json`, which must be `"default"` or `"test"`.
 
 ### Changed
 
@@ -19,6 +20,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - One webpack configuration replaces the separate common, development and production configurations. Gulp is removed.
 - Build commands are `build:gorilla`, `build:macos` and `build:windows`.
 - CI runs lint, type check, tests and build in one job.
+- The `useOfflinePackages` manipulation is removed. WebR and the R packages are loaded from the build in the desktop app and the development server, and from the r-wasm CDN on Gorilla. An existing `useOfflinePackages` manipulation in Gorilla is ignored.
+- Unused configuration (`cyberball.partnerMargin`, `cyberball.participantBottomMargin`, `statusDisplay`), types, and the `eslint-config-google` and `@types/jest-axe` dependencies are removed.
+- The partner of each stage is set when matching starts, instead of by a flag set by the trials.
 - Documentation moved to the GitHub wiki; comments and the README rewritten.
 
 ## [1.7.13] - 2026-03-31

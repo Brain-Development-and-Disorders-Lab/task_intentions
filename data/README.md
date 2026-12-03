@@ -20,11 +20,11 @@ The trial files are bundled into `index.js` at build time. Rows are selected by 
 
 Other columns are not read by the task.
 
-The `playerGuess` rows set the number of stage-two trials. Their option values and answers are replaced by the partner model's output (see `src/classes/Compute.ts`), and are used only if the model output is missing.
+The `playerGuess` rows set the number of stage-two trials. Their option values and answers are not used: each trial shows the partner model's output instead (see `src/classes/Compute.ts`).
 
 ## Packages
 
-`packages/` is an R package repository built for WebR and R 4.4 with [rwasm](https://r-wasm.github.io/rwasm/articles/rwasm.html). It contains the packages the partner model needs and their dependencies. `packages/bin` is copied to `dist/packages/bin` at build time, and is used when `useOfflinePackages` is `true`.
+`packages/` is an R package repository built for WebR and R 4.4 with [rwasm](https://r-wasm.github.io/rwasm/articles/rwasm.html). It contains the packages the partner model needs and their dependencies. `packages/bin` is copied to `dist/packages/bin` at build time, and is used in the desktop app and the development server. On Gorilla, the packages are loaded from the r-wasm CDN.
 
 ## WebR runtime
 
