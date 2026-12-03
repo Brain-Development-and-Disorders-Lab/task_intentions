@@ -42,7 +42,7 @@ Manipulations are set in Gorilla, or in `config.json` for the desktop app. Defau
 
 | Manipulation                      | Type    | Default     | Description                                                                          |
 | --------------------------------- | ------- | ----------- | ------------------------------------------------------------------------------------ |
-| `partner`                         | string  | `"default"` | `"default"` for the full trial set, `"test"` for 24 trials per stage                 |
+| `partner`                         | string  | `"default"` | `"default"` for the full trial set, `"test"` for 10 trials per stage                 |
 | `requireID`                       | boolean | `false`     | Ask for an 8-digit participant ID at the start                                       |
 | `useButtonInput`                  | boolean | `false`     | Button-box input (keys 1, 2, 3), MRI trigger (5) and facilitator (c) waiting screens |
 | `enableSocialStatusQuestionnaire` | boolean | `false`     | Social status questionnaire before the first game                                    |

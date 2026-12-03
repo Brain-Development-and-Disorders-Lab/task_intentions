@@ -23,7 +23,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - The `useOfflinePackages` manipulation is removed. WebR and the R packages are loaded from the build in the desktop app and the development server, and from the r-wasm CDN on Gorilla. An existing `useOfflinePackages` manipulation in Gorilla is ignored.
 - Unused configuration (`cyberball.partnerMargin`, `cyberball.participantBottomMargin`, `statusDisplay`), types, and the `eslint-config-google` and `@types/jest-axe` dependencies are removed.
 - The partner of each stage is set when matching starts, instead of by a flag set by the trials.
+- `partner: "test"` uses the first 10 trials of each stage in `data/default.csv`, instead of 24 trials from `data/test.csv`, which is removed.
+- WebR is set up when the page loads, and the partner model runs when stage one ends, so both usually finish before their loading screens. The setup screen has no minimum display time, and the stage-two matching screen is shown for the same random 11-16 s as the other matching screens. `setupDuration` and `operationDuration` are the time WebR took, as before.
 - Documentation moved to the GitHub wiki; comments and the README rewritten.
+
+### Fixed
+
+- A failure while setting up WebR or running the partner model no longer leaves the loading screen running indefinitely. Each step reports a named error on the error screen, including R packages that did not install, model output that is not valid, and a step that does not finish within 3 minutes.
+- In the desktop app, the data collected so far is saved to the Downloads folder as soon as an error occurs.
 
 ## [1.7.13] - 2026-03-31
 

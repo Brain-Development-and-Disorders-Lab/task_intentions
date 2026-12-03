@@ -2,12 +2,24 @@
  * @file `Compute` class, which runs the R model that generates the stage two partner in the
  * browser with WebR. The model fits the participant's stage one choices, then picks a partner whose
  * simulated choices agree with the participant's predicted choices on 30-50% of the stage two trials.
+ *
+ * `setup` and `runModel` each run once and return the same promise to every caller. A step that
+ * fails, or exceeds its time limit, rejects with a `ComputeError` that names the step.
+ *
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
-import type { ModelResponse } from "types";
+import type { ModelInput, ModelResponse, ModelResult } from "types";
 import consola from "consola";
 import { WebR } from "webr";
 import { WebRDataJsNode } from "webr/dist/webR/robj";
+
+// Time limits in ms. A step that exceeds its limit is reported as stalled.
+const SETUP_TIME_LIMIT = 3 * 60 * 1000;
+const MODEL_TIME_LIMIT = 3 * 60 * 1000;
+
+// R packages loaded by the model script. Installed from the CDN when offline packages are not
+// used, and checked after installation.
+const REQUIRED_PACKAGES = ["matlab", "jsonlite", "doParallel", "dplyr", "logger"];
 
 /**
  * Check whether to load WebR and the R packages from the build rather than the r-wasm CDN. The
@@ -761,6 +773,65 @@ precan_df <- precan_partners(full_data)
 `;
 
 /**
+ * Error from one step of setting up WebR or running the model
+ */
+export class ComputeError extends Error {
+  /**
+   * @param {string} step the step that failed, such as "installing the R packages"
+   * @param {unknown} cause the error thrown by the step
+   */
+  constructor(step: string, cause: unknown) {
+    super(`The partner model failed while ${step}: ${cause instanceof Error ? cause.message : String(cause)}`);
+    this.name = "ComputeError";
+  }
+}
+
+/**
+ * Run one step, rejecting with a `ComputeError` if it fails or does not finish within `timeLimit`
+ * @param {string} step description of the step, used in the error message
+ * @param {number} timeLimit time limit in ms
+ * @param {function(): Promise<T>} action the step
+ * @return {Promise<T>} the result of the step
+ */
+const runStep = async <T>(step: string, timeLimit: number, action: () => Promise<T>): Promise<T> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`did not finish within ${Math.round(timeLimit / 1000)} seconds`)),
+      timeLimit
+    );
+  });
+  try {
+    return await Promise.race([action(), timeout]);
+  } catch (error) {
+    throw new ComputeError(step, error);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+/**
+ * Run one synchronous step, throwing a `ComputeError` if it fails
+ * @param {string} step description of the step, used in the error message
+ * @param {function(): T} action the step
+ * @return {T} the result of the step
+ */
+const runStepSync = <T>(step: string, action: () => T): T => {
+  try {
+    return action();
+  } catch (error) {
+    throw new ComputeError(step, error);
+  }
+};
+
+/**
+ * Check that a value is a finite number
+ * @param {unknown} value the value
+ * @return {boolean} true for a finite number
+ */
+const isFiniteNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+
+/**
  * Runs the R model in the browser with WebR
  */
 class Compute {
@@ -769,8 +840,9 @@ class Compute {
   // Whether WebR and the R packages are loaded from the build, see `shouldUseOfflinePackages`
   private offline: boolean;
 
-  // Set once `setup` has finished
-  private ready: boolean;
+  // Promises of the first `setup` and `runModel` calls
+  private setupResult?: Promise<number>;
+  private modelResult?: Promise<ModelResult>;
 
   /**
    * Create the WebR instance. Without offline packages, WebR uses its default CDN and package
@@ -786,44 +858,90 @@ class Compute {
           }
         : {}
     );
-    this.ready = false;
   }
 
   /**
-   * Start WebR, install the R packages, and evaluate the model script
-   * @return {Promise<void>} resolves when the model is ready to run
+   * Start WebR, install and check the R packages, and evaluate the model script. Only the first
+   * call starts the setup; later calls return the same promise.
+   * @return {Promise<number>} resolves with the setup duration in ms when the model is ready to run
    */
-  public async setup(): Promise<void> {
-    await this.webR.init();
+  public setup(): Promise<number> {
+    if (!this.setupResult) this.setupResult = this.runSetup();
+    return this.setupResult;
+  }
 
-    if (this.offline) {
-      consola.start("Using offline packages...");
-      try {
-        await this.webR.evalR(INSTALL_PACKAGES);
-        consola.success("Offline packages installed successfully");
-      } catch (error) {
-        consola.error(error);
+  /**
+   * Run the model on the participant's stage one choices, once WebR is set up. Only the first call
+   * runs the model; later calls return the same promise and ignore `choices`.
+   * @param {ModelInput[]} choices the participant's stage one choices
+   * @return {Promise<ModelResult>} the parameters, the partner's choices, and the model duration in ms
+   */
+  public runModel(choices: ModelInput[]): Promise<ModelResult> {
+    if (!this.modelResult) this.modelResult = this.evaluateModel(choices);
+    return this.modelResult;
+  }
+
+  /**
+   * Run the setup steps in order
+   * @return {Promise<number>} the setup duration in ms
+   */
+  private async runSetup(): Promise<number> {
+    const startTime = performance.now();
+    const timeLeft = () => SETUP_TIME_LIMIT - (performance.now() - startTime);
+
+    consola.start(`Setting up WebR with ${this.offline ? "offline" : "online"} packages...`);
+    await runStep("starting WebR", timeLeft(), () => this.webR.init());
+
+    await runStep("installing the R packages", timeLeft(), () =>
+      this.offline ? this.webR.evalRVoid(INSTALL_PACKAGES) : this.webR.installPackages(REQUIRED_PACKAGES)
+    );
+
+    // Installation only warns about a package it cannot install, so check that each one loads
+    await runStep("checking the R packages", timeLeft(), async () => {
+      for (const name of REQUIRED_PACKAGES) {
+        if (!(await this.webR.evalRBoolean(`requireNamespace("${name}", quietly = TRUE)`))) {
+          throw new Error(`R package '${name}' is not installed`);
+        }
       }
-    } else {
-      consola.start("Using online packages...");
-      await this.webR.installPackages(["matlab", "jsonlite", "doParallel", "dplyr", "logger"]);
-      consola.success("Online packages installed successfully");
-    }
+    });
 
-    await this.webR.evalR(FUNCTIONS);
-    this.ready = true;
+    await runStep("loading the model script", timeLeft(), () => this.webR.evalRVoid(FUNCTIONS));
+
+    const duration = performance.now() - startTime;
+    consola.success(`WebR setup complete after ${Math.round(duration)}ms`);
+    return duration;
   }
 
   /**
-   * Check whether `setup` has finished
-   * @return {boolean} true once the model is ready to run
+   * Wait for the setup, then run the model and check its result
+   * @param {ModelInput[]} choices the participant's stage one choices
+   * @return {Promise<ModelResult>} the parameters, the partner's choices, and the model duration in ms
    */
-  public isReady(): boolean {
-    return this.ready;
+  private async evaluateModel(choices: ModelInput[]): Promise<ModelResult> {
+    await this.setup();
+
+    const startTime = performance.now();
+    consola.start("Running the partner model...");
+    const response = await runStep("running the model", MODEL_TIME_LIMIT, async () => {
+      // The choices are passed as a JSON string bound to `choices` in the evaluation environment
+      const result = await this.webR.evalR("model_wrapper(fromJSON(choices))", {
+        env: { choices: JSON.stringify(choices) },
+      });
+      try {
+        return (await result.toJs()) as WebRDataJsNode;
+      } finally {
+        await this.webR.destroy(result);
+      }
+    });
+    const parsed = runStepSync("reading the model result", () => this.parseResponse(response.values));
+
+    const duration = performance.now() - startTime;
+    consola.success(`Partner model complete after ${Math.round(duration)}ms`);
+    return { ...parsed, duration };
   }
 
   /**
-   * Convert the list returned by `model_wrapper` into a `ModelResponse`
+   * Convert the list returned by `model_wrapper` into a `ModelResponse`, checking every value
    * @param {any[]} data values of the R list: participant parameters, partner parameters, and partner
    * choices
    * @return {ModelResponse} the parameters and the partner's choice in each stage two trial
@@ -832,44 +950,35 @@ class Compute {
     const participantParameters = data[0].values;
 
     // The partner parameters are the name of the selected partner's column, "<alpha> <beta>"
-    const partnerParameters = [...data[1].values[0].split(" ").map((value: string) => parseFloat(value))];
+    const partnerParameters = data[1].values[0].split(" ").map((value: string) => parseFloat(value));
 
     // Data frame columns: ppt1, par1, ppt2, par2, Ac
-    const partnerChoicesRaw = data[2].values;
-    const partnerChoices = [] as ModelResponse["partnerChoices"];
-    partnerChoicesRaw[0].values.forEach((_: number, index: number) => {
-      partnerChoices.push({
-        ppt1: partnerChoicesRaw[0].values[index],
-        par1: partnerChoicesRaw[1].values[index],
-        ppt2: partnerChoicesRaw[2].values[index],
-        par2: partnerChoicesRaw[3].values[index],
-        Ac: partnerChoicesRaw[4].values[index],
-      });
+    const columns = data[2].values;
+    const partnerChoices: ModelResponse["partnerChoices"] = columns[0].values.map((_: number, index: number) => ({
+      ppt1: columns[0].values[index],
+      par1: columns[1].values[index],
+      ppt2: columns[2].values[index],
+      par2: columns[3].values[index],
+      Ac: columns[4].values[index],
+    }));
+
+    if (participantParameters.length !== 2 || !participantParameters.every(isFiniteNumber)) {
+      throw new Error(`invalid participant parameters: ${JSON.stringify(participantParameters)}`);
+    }
+    if (partnerParameters.length !== 2 || !partnerParameters.every(isFiniteNumber)) {
+      throw new Error(`invalid partner parameters: ${JSON.stringify(data[1].values[0])}`);
+    }
+    if (partnerChoices.length === 0) {
+      throw new Error("no partner choices");
+    }
+    partnerChoices.forEach((choice, index) => {
+      const points = [choice.ppt1, choice.par1, choice.ppt2, choice.par2];
+      if (!points.every(isFiniteNumber) || (choice.Ac !== 1 && choice.Ac !== 2)) {
+        throw new Error(`invalid partner choice ${index + 1}: ${JSON.stringify(choice)}`);
+      }
     });
 
-    return {
-      participantParameters: participantParameters,
-      partnerParameters: partnerParameters,
-      partnerChoices: partnerChoices,
-    };
-  }
-
-  /**
-   * Run the model on the participant's stage one choices
-   * @param {any[]} data one object per stage one trial, with the fields `ID`, `Trial`, `ppt1`,
-   * `par1`, `ppt2`, `par2`, `Ac` and `Phase`
-   * @return {Promise<ModelResponse>} the participant and partner parameters and the partner's choices
-   */
-  public async submit(data: any[]): Promise<ModelResponse> {
-    const startTime = performance.now();
-    const result = await this.webR.evalR(
-      // The JSON is placed in an R string delimited by ', so it must not contain '
-      `model_wrapper(fromJSON('${JSON.stringify(data)}'))`
-    );
-    const parsed: WebRDataJsNode = (await result.toJs()) as WebRDataJsNode;
-    consola.success(`Compute complete after ${Math.round(performance.now() - startTime)}ms`);
-
-    return this.parseResponse(parsed.values);
+    return { participantParameters, partnerParameters, partnerChoices };
   }
 }
 

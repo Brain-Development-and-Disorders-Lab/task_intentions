@@ -7,6 +7,7 @@ import type { IntentionsNode, ScreenProps } from "types";
 import consola from "consola";
 import { Configuration } from "src/configuration";
 import Handler from "src/classes/Handler";
+import { getMatchingDuration } from "src/util";
 
 /**
  * Creates the props of the screen shown by a trial
@@ -105,9 +106,9 @@ class ScreenPropFactory {
           returned.duration = 1000 + (1 + Math.random() * 3) * 1000;
         } else if (!this.trial.runComputeSetup && !this.trial.runComputeOperation) {
           // 11-16 s
-          returned.duration = 10000 + (1 + Math.random() * 5) * 1000;
+          returned.duration = getMatchingDuration();
         } else {
-          // The 'Loading' screen ends the trial when the WebR setup or model run finishes
+          // Ended by the 'Loading' screen: after the WebR setup, or after the model and the matching time
           returned.duration = 0;
         }
         returned.callback = this.handler.callback.bind(this.handler);
