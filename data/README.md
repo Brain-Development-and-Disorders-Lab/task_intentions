@@ -2,14 +2,14 @@
 
 This folder contains data used by the task. It does not contain participant data.
 
-## Trial files
+## Trial file
 
-The trial files are bundled into `index.js` at build time. Rows are selected by the `display` column; rows with any other value (such as `mid` and `mid2`) are ignored.
+`default.csv` is bundled into `index.js` at build time. Rows are selected by the `display` column; rows with any other value (such as `mid` and `mid2`) are ignored. With `partner: "test"`, only the first 10 rows of each stage are used, to test the whole task quickly.
 
-| File          | Used when            | `playerChoice` | `playerGuess` | `playerChoice2` |
-| ------------- | -------------------- | -------------- | ------------- | --------------- |
-| `default.csv` | `partner: "default"` | 36             | 54            | 36              |
-| `test.csv`    | `partner: "test"`    | 24             | 24            | 24              |
+| `partner`   | `playerChoice` | `playerGuess` | `playerChoice2` |
+| ----------- | -------------- | ------------- | --------------- |
+| `"default"` | 36             | 54            | 36              |
+| `"test"`    | 10             | 10            | 10              |
 
 | Column                                                             | Use                                                     |
 | ------------------------------------------------------------------ | ------------------------------------------------------- |
