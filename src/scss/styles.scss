@@ -1,6 +1,32 @@
 /* Global styles, imported by the `Wrapper` component. Includes the jsPsych stylesheet. */
 @import "jspsych/css/jspsych.css";
 
+/* Background of every screen, including the instructions and question pages. Kept below white to
+   reduce brightness and contrast in low-light environments. Matches `screen` in `src/theme.ts`. */
+$screen-background: #e8e8e8;
+
+html,
+body,
+.jspsych-display-element,
+.jspsych-content-wrapper {
+  background-color: $screen-background !important;
+}
+
+/* Progress bar, kept darker than the screen background. jsPsych's colours are designed for a
+   white background, so each is scaled by the same factor as the background (#e8e8e8 / #ffffff) */
+#jspsych-progressbar-container {
+  background-color: #e2e2e2; /* jsPsych: #f9f9f9 */
+  border-bottom-color: #cacaca; /* jsPsych: #dedede */
+}
+
+#jspsych-progressbar-outer {
+  background-color: #d8d8d8; /* jsPsych: #eeeeee */
+}
+
+#jspsych-progressbar-inner {
+  background-color: #9b9b9b; /* jsPsych: #aaaaaa */
+}
+
 /* Enlarge the options of the 'Trial' screen on hover (not used with `useButtonInput`) */
 .grow {
   transition: all 0.2s ease-in-out;

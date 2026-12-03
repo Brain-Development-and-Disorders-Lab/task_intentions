@@ -16,15 +16,20 @@ export const Theme = {
       avatarBackground: "#89C2D9",
       optionBackground: "#2A6F97",
       button: "#01497C",
+      // Background of every screen and of the panels and dialogs shown on them. Matches
+      // `$screen-background` in `src/scss/styles.scss`
+      screen: "#E8E8E8",
       // Points icon
       pointsIconBackground: "#FFDB33",
-      // World map shown behind the loading and waiting screens
-      map: "#E7F2F7",
+      // World map shown behind the loading, waiting, summary and end screens. A grey a shade darker
+      // than `screen`
+      map: "#D4D4D4",
       border: {
         dark: "#444444",
         light: "#CCCCCC",
       },
-      // Outline of the selected element when `useButtonInput` is enabled
+      // Outline of the selected element when `useButtonInput` is enabled. Matches the outline used by
+      // the `jspsych-attention-check` plugin
       selectedElement: "lightgray",
     },
     focus: {
@@ -32,6 +37,10 @@ export const Theme = {
         color: "#FFFFFF",
       },
     },
+  },
+  // Container of dialogs, such as the 'DASS' screen's unanswered questions dialog
+  layer: {
+    background: "screen",
   },
   rangeInput: {
     track: {

@@ -18,6 +18,7 @@ import type { Display, Options, Row, Stage, Timeline, TimelineNode } from "types
 declare const jsPsych: any;
 
 import { Configuration } from "src/configuration";
+import { Theme } from "src/theme";
 
 // Trial spreadsheet, parsed into rows by `csv-loader`
 import Default from "data/default.csv";
@@ -323,7 +324,7 @@ if (manipulations.useButtonInput) {
               width={"fit-content"}
               pad={"xsmall"}
               round
-              border={{ color: "lightgray", size: "large" }}
+              border={{ color: Theme.global.colors.selectedElement, size: "large" }}
               alignSelf={"center"}
             >
               <Paragraph margin={"small"} size={"large"} fill>

@@ -468,7 +468,7 @@ const Trial: FC<Screens.Trial> = (props: Screens.Trial): ReactElement => {
                 left: 0,
                 right: 0,
                 bottom: 0,
-                backgroundColor: "rgba(255, 255, 255, 0.8)",
+                backgroundColor: "rgba(232, 232, 232, 0.8)",
                 backdropFilter: "blur(2px)",
                 WebkitBackdropFilter: "blur(2px)",
                 zIndex: 999,
@@ -487,7 +487,7 @@ const Trial: FC<Screens.Trial> = (props: Screens.Trial): ReactElement => {
                   border: "4px solid #2EC4B6",
                   borderRadius: "12px",
                   padding: "8px",
-                  backgroundColor: "rgba(255, 255, 255, 0.95)",
+                  backgroundColor: "rgba(232, 232, 232, 0.95)",
                   display: "inline-block",
                 }}
               >
@@ -502,7 +502,7 @@ const Trial: FC<Screens.Trial> = (props: Screens.Trial): ReactElement => {
                   transform: "translateX(-50%)",
                   marginTop: "16px",
                   maxWidth: "400px",
-                  background: "white",
+                  background: Theme.global.colors.screen,
                   borderRadius: "8px",
                   padding: "16px",
                   boxShadow: "0 4px 12px rgba(0, 0, 0, 0.15)",

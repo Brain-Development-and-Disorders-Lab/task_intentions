@@ -91,6 +91,7 @@ app.whenReady().then(() => {
     width: 1280,
     height: 800,
     autoHideMenuBar: true,
+    backgroundColor: "#E8E8E8",
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       // Passes the settings to the preload script as a command-line argument
