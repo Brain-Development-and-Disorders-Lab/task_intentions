@@ -101,7 +101,7 @@ const Agency: FC<Screens.Agency> = (props: Screens.Agency): ReactElement => {
             onChange={() => {
               setSliderMoved(true);
             }}
-            isFocused={false}
+            isFocused={selectedElementIndex === 0 && elementFocused}
           />
         </Box>
 
