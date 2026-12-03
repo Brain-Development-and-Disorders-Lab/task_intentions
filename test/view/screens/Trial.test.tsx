@@ -4,7 +4,7 @@
  */
 import React from "react";
 
-import { waitFor, screen } from "@testing-library/react";
+import { fireEvent, waitFor, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 
 import { render } from "test/utils/functions";
@@ -21,6 +21,8 @@ import { Experiment } from "neurocog";
 jest.mock("neurocog");
 
 import { Display, RecursivePartial, Screens } from "types";
+import { Configuration } from "src/configuration";
+import { BINDINGS } from "src/bindings";
 
 // Mock the Configuration
 jest.mock("src/configuration", () => ({
@@ -265,5 +267,55 @@ describe("Status component conditional display", () => {
     const props3 = createTrialProps("playerChoice2", false);
     render(<Wrapper display={"playerChoice2"} props={props3} />);
     await checkStatusVisibility(true);
+  });
+});
+
+describe("Button input", () => {
+  beforeEach(() => {
+    Configuration.manipulations.useButtonInput = true;
+  });
+
+  afterEach(() => {
+    Configuration.manipulations.useButtonInput = false;
+    Configuration.features.enableTutorialOverlay = false;
+  });
+
+  test("selects the highlighted option and ignores keys during the transition", async () => {
+    const handler = jest.fn();
+    render(<Wrapper display={"playerChoice"} props={{ ...createTrialProps("playerChoice"), handler }} />);
+    await waitFor(() => expect(screen.getAllByText("You")).not.toBe(null));
+
+    // Highlight option 2 and select it, then press `SELECT` again during the transition
+    fireEvent.keyDown(document, { key: BINDINGS.NEXT });
+    fireEvent.keyDown(document, { key: BINDINGS.SELECT });
+    fireEvent.keyDown(document, { key: BINDINGS.SELECT });
+
+    // The trial ends 2250 ms after the selection, and only once
+    await waitFor(() => expect(handler).toHaveBeenCalled(), { timeout: 3000 });
+    await new Promise(resolve => setTimeout(resolve, 500));
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(handler.mock.calls[0][0]).toBe("Option 2");
+  });
+
+  test("continues from the practice outcome dialog with `SELECT`", async () => {
+    Configuration.features.enableTutorialOverlay = true;
+    const handler = jest.fn();
+    render(
+      <Wrapper
+        display={"playerChoicePractice"}
+        props={{ ...createTrialProps("playerChoicePractice", true), handler }}
+      />
+    );
+    await waitFor(() => expect(screen.getAllByText("You")).not.toBe(null));
+
+    // Select option 1, which shows the outcome dialog
+    fireEvent.keyDown(document, { key: BINDINGS.SELECT });
+    await screen.findByText("Practice");
+    expect(handler).not.toHaveBeenCalled();
+
+    // `SELECT` again starts the transition
+    fireEvent.keyDown(document, { key: BINDINGS.SELECT });
+    await waitFor(() => expect(handler).toHaveBeenCalled(), { timeout: 3000 });
+    expect(handler.mock.calls[0][0]).toBe("Option 1");
   });
 });
