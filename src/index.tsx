@@ -87,7 +87,11 @@ window.addEventListener("error", saveDataOnError);
 
 // Start the WebR setup. A failure is only logged here, as jsPsych may not have started yet; the first
 // loading screen waits for the setup and shows the error screen.
-window.Compute = new Compute();
+// Gorilla gives number manipulations as text, so they are converted here
+window.Compute = new Compute({
+  lower: Number(manipulations.partnerSimilarityLower),
+  upper: Number(manipulations.partnerSimilarityUpper),
+});
 window.Compute.setup().catch(error => consola.error(error));
 
 // Avatars are generated from their name, so add the time to give each run different partner avatars

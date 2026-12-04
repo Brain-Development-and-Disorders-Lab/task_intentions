@@ -40,23 +40,25 @@ Settings are read from `config.json` beside the app, which is created with the d
 
 Manipulations are set in Gorilla, or in `config.json` for the desktop app. Defaults are in [`src/configuration.ts`](src/configuration.ts).
 
-| Manipulation                      | Type    | Default     | Description                                                                          |
-| --------------------------------- | ------- | ----------- | ------------------------------------------------------------------------------------ |
-| `partner`                         | string  | `"default"` | `"default"` for the full trial set, `"test"` for 10 trials per stage                 |
-| `requireID`                       | boolean | `false`     | Ask for an 8-digit participant ID at the start                                       |
-| `useButtonInput`                  | boolean | `false`     | Button-box input (keys 1, 2, 3), MRI trigger (5) and facilitator (c) waiting screens |
-| `enableSocialStatusQuestionnaire` | boolean | `false`     | Social status questionnaire before the first game                                    |
-| `enableEndingQuestionnaires`      | boolean | `false`     | Screentime, DASS-21 and Demographics questionnaires and a resources page at the end  |
-| `useAdultQuestionnaires`          | boolean | `false`     | Adult versions of DASS-21 and Demographics (adolescent when `false`)                 |
-| `enableStatusPhaseOne`            | boolean | `false`     | Show the social status bar in stage one                                              |
-| `enableStatusPhaseTwo`            | boolean | `false`     | Show the social status bar in stage two                                              |
-| `enableStatusPhaseThree`          | boolean | `false`     | Show the social status bar in stage three                                            |
-| `isPartnerHighStatusPhaseOne`     | boolean | `false`     | Stage-one partner has high status (low when `false`)                                 |
-| `isPartnerHighStatusPhaseTwo`     | boolean | `false`     | Stage-two partner has high status (low when `false`)                                 |
-| `isPartnerHighStatusPhaseThree`   | boolean | `false`     | Stage-three partner has high status (low when `false`)                               |
-| `enableCyberball`                 | boolean | `false`     | Cyberball game before stage one                                                      |
-| `cyberballIsInclusive`            | boolean | `true`      | Cyberball inclusion mode (exclusion when `false`)                                    |
-| `cyberballIsPartnerHighStatus`    | boolean | `true`      | Cyberball partner A has high status (low when `false`)                               |
+| Manipulation                      | Type    | Default     | Description                                                                                      |
+| --------------------------------- | ------- | ----------- | ------------------------------------------------------------------------------------------------ |
+| `partner`                         | string  | `"default"` | `"default"` for the full trial set, `"test"` for 10 trials per stage                             |
+| `requireID`                       | boolean | `false`     | Ask for an 8-digit participant ID at the start                                                   |
+| `useButtonInput`                  | boolean | `false`     | Button-box input (keys 1, 2, 3), MRI trigger (5) and facilitator (c) waiting screens             |
+| `enableSocialStatusQuestionnaire` | boolean | `false`     | Social status questionnaire before the first game                                                |
+| `enableEndingQuestionnaires`      | boolean | `false`     | Screentime, DASS-21 and Demographics questionnaires and a resources page at the end              |
+| `useAdultQuestionnaires`          | boolean | `false`     | Adult versions of DASS-21 and Demographics (adolescent when `false`)                             |
+| `enableStatusPhaseOne`            | boolean | `false`     | Show the social status bar in stage one                                                          |
+| `enableStatusPhaseTwo`            | boolean | `false`     | Show the social status bar in stage two                                                          |
+| `enableStatusPhaseThree`          | boolean | `false`     | Show the social status bar in stage three                                                        |
+| `isPartnerHighStatusPhaseOne`     | boolean | `false`     | Stage-one partner has high status (low when `false`)                                             |
+| `isPartnerHighStatusPhaseTwo`     | boolean | `false`     | Stage-two partner has high status (low when `false`)                                             |
+| `isPartnerHighStatusPhaseThree`   | boolean | `false`     | Stage-three partner has high status (low when `false`)                                           |
+| `enableCyberball`                 | boolean | `false`     | Cyberball game before stage one                                                                  |
+| `cyberballIsInclusive`            | boolean | `true`      | Cyberball inclusion mode (exclusion when `false`)                                                |
+| `cyberballIsPartnerHighStatus`    | boolean | `true`      | Cyberball partner A has high status (low when `false`)                                           |
+| `partnerSimilarityLower`          | number  | `30`        | Lower bound, in percent, of the stage-two partner's agreement with the participant, within 20-80 |
+| `partnerSimilarityUpper`          | number  | `50`        | Upper bound, in percent, of the stage-two partner's agreement with the participant, within 20-80 |
 
 The features `enableFullscreen`, `enablePreviousExperimentPrompt` and `enableTutorialOverlay` are set at build time and can be changed in `config.json`. See [Configuration](https://github.com/Brain-Development-and-Disorders-Lab/task_intentions/wiki/Configuration).
 

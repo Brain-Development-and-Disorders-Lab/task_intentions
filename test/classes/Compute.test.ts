@@ -1,9 +1,10 @@
 /**
  * @file Tests for the `Compute` class, with WebR mocked: the WebR setup steps, the model run, the
- * checks on the model result, the time limits, and the errors reported for each step.
+ * agreement window, the checks on the model result, the time limits, and the errors reported for
+ * each step.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
-import Compute, { ComputeError, shouldUseOfflinePackages } from "src/classes/Compute";
+import Compute, { ComputeError, resolveAgreementWindow, shouldUseOfflinePackages } from "src/classes/Compute";
 import type { ModelInput } from "types";
 
 // Mock WebR
@@ -200,8 +201,8 @@ describe("runModel", () => {
   test("passes the choices to the model and returns its result", async () => {
     const result = await new Compute().runModel(CHOICES);
 
-    expect(webR.evalR).toHaveBeenCalledWith("model_wrapper(fromJSON(choices))", {
-      env: { choices: JSON.stringify(CHOICES) },
+    expect(webR.evalR).toHaveBeenCalledWith("model_wrapper(fromJSON(choices), lower, upper)", {
+      env: { choices: JSON.stringify(CHOICES), lower: 0.3, upper: 0.5 },
     });
     expect(webR.destroy).toHaveBeenCalledTimes(1);
     expect(result.participantParameters).toEqual([1, -0.25]);
@@ -277,5 +278,47 @@ describe("runModel", () => {
     await expect(new Compute().runModel(CHOICES)).rejects.toThrow(
       `The partner model failed while reading the model result: ${message}`
     );
+  });
+});
+
+describe("agreement window", () => {
+  test.each([
+    [
+      { lower: 30, upper: 50 },
+      { lower: 0.3, upper: 0.5 },
+    ],
+    [
+      { lower: 20, upper: 80 },
+      { lower: 0.2, upper: 0.8 },
+    ],
+    [{ median: 40 }, { lower: 0.3, upper: 0.5 }],
+    [
+      { median: 40, width: 5 },
+      { lower: 0.35, upper: 0.45 },
+    ],
+  ])("converts %j to %j", (agreementWindow, proportions) => {
+    expect(resolveAgreementWindow(agreementWindow)).toEqual(proportions);
+  });
+
+  test("passes the window to the model as proportions", async () => {
+    await new Compute({ median: 60, width: 5 }).runModel(CHOICES);
+
+    expect(webR.evalR).toHaveBeenCalledWith("model_wrapper(fromJSON(choices), lower, upper)", {
+      env: { choices: JSON.stringify(CHOICES), lower: 0.55, upper: 0.65 },
+    });
+  });
+
+  test.each([
+    [{ lower: 10, upper: 50 }, "agreement window 10-50% must be within 20-80%"],
+    [{ lower: 50, upper: 40 }, "agreement range must have lower below upper, not 50-40"],
+    [{ lower: NaN, upper: 50 }, "agreement range must have lower below upper, not NaN-50"],
+    [{ median: 45 }, "agreement median must be in steps of 10, not 45"],
+    [{ median: 40, width: 0 }, "agreement width must be above 0, not 0"],
+    [{ median: 80 }, "agreement window 70-90% must be within 20-80%"],
+  ])("rejects %j before starting WebR", async (agreementWindow, message) => {
+    await expect(new Compute(agreementWindow).setup()).rejects.toThrow(
+      `The partner model failed while checking the agreement window: ${message}`
+    );
+    expect(webR.init).not.toHaveBeenCalled();
   });
 });

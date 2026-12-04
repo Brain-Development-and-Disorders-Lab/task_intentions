@@ -47,6 +47,11 @@ export const Configuration = {
     cyberballIsInclusive: true,
     // Show Partner A with high, rather than low, status
     cyberballIsPartnerHighStatus: true,
+
+    // Range, in percent of stage two trials, of the stage two partner's agreement with the
+    // participant's choices, within 20-80 (the agreement window in `src/classes/Compute.ts`)
+    partnerSimilarityLower: 30,
+    partnerSimilarityUpper: 50,
   },
 
   // Features, set when building. In Electron, they are replaced by the values in `config.json`.

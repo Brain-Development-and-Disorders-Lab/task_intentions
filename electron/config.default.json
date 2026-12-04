@@ -14,7 +14,9 @@
     "isPartnerHighStatusPhaseThree": false,
     "enableCyberball": false,
     "cyberballIsInclusive": true,
-    "cyberballIsPartnerHighStatus": true
+    "cyberballIsPartnerHighStatus": true,
+    "partnerSimilarityLower": 30,
+    "partnerSimilarityUpper": 50
   },
   "features": {
     "enableFullscreen": true,

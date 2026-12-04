@@ -1,7 +1,29 @@
 /**
  * @file `Compute` class, which runs the R model that generates the stage two partner in the
  * browser with WebR. The model fits the participant's stage one choices, then picks a partner whose
- * simulated choices agree with the participant's predicted choices on 30-50% of the stage two trials.
+ * choices agree with the participant's on a set proportion of the stage two trials (the agreement
+ * window, 30-50% by default). Changes from the model used up to v1.7.13:
+ *
+ * 1. Each partner's agreement is compared with that partner (the original compared partner i - 1,
+ *    then used partner i).
+ * 2. Partners are simulated on the 54 `Phase == 2` trials (the original used rows 1-54 of
+ *    `MODEL_DATA`: the 36 stage one trials and the first 18 stage two trials).
+ * 3. Agreement is the expected agreement from the choice probabilities of the participant and the
+ *    partner, not the agreement of one random simulation of each.
+ * 4. A partner is drawn with `sample.int`, so a single eligible partner is drawn correctly, and if
+ *    none is eligible a partner closest to the middle of the window is used.
+ * 5. The partner's 54 shown choices are redrawn (up to 100 times) until their expected agreement
+ *    with the participant's choice probabilities is also within the window.
+ * 6. The agreement window can be set, as a range or a median, with the constructor argument
+ *    (`AgreementWindow`). It must lie within 20-80%, where partners can be found for most
+ *    participants. The default is the previous 30-50%.
+ * 7. The partner grid is alpha 0-16 and beta -16 to 16 in steps of 1 (the original used steps of
+ *    2), 528 partners. `precan_partners` builds their choices directly from the choice
+ *    probabilities, which is faster than the original loop.
+ *
+ * The window is given as `new Compute({ lower: 20, upper: 40 })` or `new Compute({ median: 40 })`.
+ * `src/index.tsx` gives the range from the `partnerSimilarityLower` and `partnerSimilarityUpper`
+ * settings.
  *
  * `setup` and `runModel` each run once and return the same promise to every caller. A step that
  * fails, or exceeds its time limit, rejects with a `ComputeError` that names the step.
@@ -16,6 +38,59 @@ import { WebRDataJsNode } from "webr/dist/webR/robj";
 // Time limits in ms. A step that exceeds its limit is reported as stalled.
 const SETUP_TIME_LIMIT = 3 * 60 * 1000;
 const MODEL_TIME_LIMIT = 3 * 60 * 1000;
+
+// Limits of the agreement window, in percent. Outside 20-80%, simulations found no partner in the
+// window for many participants, as their own choices are not predictable enough.
+export const AGREEMENT_LIMITS = { lower: 20, upper: 80 };
+
+/**
+ * How often, in percent of stage two trials, the partner should make the same choice as the
+ * participant. 50% is what a partner choosing at random would give. Give either:
+ * - a range: `{ lower: 20, upper: 40 }` selects partners with agreement between 20% and 40%, or
+ * - a median: `{ median: 40 }` selects partners within `width` of it, `width` being 10 unless
+ *   given, so `{ median: 40 }` is 30-50% and `{ median: 40, width: 5 }` is 35-45%. The median is
+ *   in steps of 10.
+ * The window must lie within `AGREEMENT_LIMITS` (20-80%), so with the default width the median is
+ * 30-70. The bounds are exclusive. If no partner is in the window, a partner closest to its middle
+ * is used.
+ */
+export type AgreementWindow = { lower: number; upper: number } | { median: number; width?: number };
+
+// The original window: agreement between 30% and 50%
+export const DEFAULT_AGREEMENT_WINDOW: AgreementWindow = { lower: 30, upper: 50 };
+
+/**
+ * Convert an `AgreementWindow` to lower and upper proportions (0-1) for the R model, checking it
+ * @param {AgreementWindow} agreementWindow the range or median, in percent
+ * @return {{ lower: number, upper: number }} the bounds as proportions
+ */
+export const resolveAgreementWindow = (agreementWindow: AgreementWindow): { lower: number; upper: number } => {
+  let lower: number;
+  let upper: number;
+  if ("median" in agreementWindow) {
+    const { median } = agreementWindow;
+    const width = agreementWindow.width ?? 10;
+    if (!Number.isFinite(median) || median % 10 !== 0) {
+      throw new Error(`agreement median must be in steps of 10, not ${median}`);
+    }
+    if (!Number.isFinite(width) || width <= 0) {
+      throw new Error(`agreement width must be above 0, not ${width}`);
+    }
+    lower = median - width;
+    upper = median + width;
+  } else {
+    ({ lower, upper } = agreementWindow);
+    if (!Number.isFinite(lower) || !Number.isFinite(upper) || lower >= upper) {
+      throw new Error(`agreement range must have lower below upper, not ${lower}-${upper}`);
+    }
+  }
+  if (lower < AGREEMENT_LIMITS.lower || upper > AGREEMENT_LIMITS.upper) {
+    throw new Error(
+      `agreement window ${lower}-${upper}% must be within ${AGREEMENT_LIMITS.lower}-${AGREEMENT_LIMITS.upper}%`
+    );
+  }
+  return { lower: lower / 100, upper: upper / 100 };
+};
 
 // R packages loaded by the model script. Installed from the CDN when offline packages are not
 // used, and checked after installation.
@@ -190,8 +265,8 @@ const MODEL_DATA = `,ID,Trial,Option1_PPT,Option1_Partner,Option2_PPT,Option2_Pa
 125,NA,125,10,5,8,1,1,2,NA,NA,3
 126,NA,126,11,5,9,1,1,2,NA,NA,3`;
 
-// R model. Defines `model_wrapper`, then simulates the choices of every candidate partner
-// (`precan_df`) when evaluated.
+// R model. Defines `model_wrapper`, then simulates the choices of every candidate
+// partner (`precan_df`) and their choice probabilities (`precan_probs`) when evaluated.
 const FUNCTIONS = `
 # Barnby (2022) Inequality Aversion and Paranoia
 #
@@ -204,7 +279,8 @@ library(logger)
 
 # Phase 1 Fly Fitting -----------------------------------------------------
 
-matching_partner_incremental_fit <- function(phase1data, precan_df, shuffle = T, file_loc = F){
+matching_partner_incremental_fit <- function(phase1data, precan_df, precan_probs, shuffle = T, file_loc = F,
+                                             lower = 0.3, upper = 0.5, max_redraws = 100){
 
   if(file_loc == T){
     phase1data <- read.csv(phase1data)
@@ -221,30 +297,52 @@ matching_partner_incremental_fit <- function(phase1data, precan_df, shuffle = T,
     cat('NEWLINE PARTICIPANT PARAMETERS ARE',phase1pars,'NEWLINE')
     cat('NEWLINE *** CREATING OPTIMAL PARTNER ***NEWLINE')
 
-  participant_decisions <- simulate_phase_decisions(phase1pars,
-                                                      precan_df %>%
-                                                        mutate(ID = NA, Trial = 1:54, Phase = 2) %>%
-                                                        dplyr::select(ID, Trial, ppt1:par2, Phase, everything()),
-                                                      phase = 2)
-    bound_dfs <- participant_decisions %>%
-      cbind(precan_df %>% dplyr::select(-ppt1:-par2))
-    n_p <- length(bound_dfs %>% dplyr::select(-ppt1:-Ac))
-    similarity_vec <- rep(NA, n_p)
-    for(i in 1:n_p){
-      similarity_vec[i] <- bound_dfs %>%
-        mutate(correct = ifelse(Ac == bound_dfs[,(i+4)], 1, 0)) %>%
-        summarise(correct = sum(correct)/54) %>%
-        as.numeric()
+  # The agreement window must lie within 0.2-0.8 (AGREEMENT_LIMITS in the TypeScript)
+  if (!(is.numeric(lower) && is.numeric(upper) && lower >= 0.2 && upper <= 0.8 && lower < upper)) {
+    stop(paste('agreement window must lie within 0.2-0.8, not', lower, '-', upper))
+  }
+
+  trials <- precan_df %>% dplyr::select(ppt1:par2)
+
+  # Probability that the participant chooses option 1 on each stage two trial
+  p_ppt <- choice_prob_1(phase1pars, trials)
+
+  # Expected proportion of trials on which the participant and each partner make the same choice
+  expected_agreement <- colMeans(p_ppt * precan_probs + (1 - p_ppt) * (1 - precan_probs))
+  in_window <- function(x) x > lower & x < upper
+
+  eligible <- which(in_window(expected_agreement))
+  if (length(eligible) == 0) {
+    # No partner in the window, as for a participant fitted as choosing at random (every partner's
+    # expected agreement is then 0.5): use a partner closest to its midpoint, at random among ties
+    distance <- abs(expected_agreement - (lower + upper) / 2)
+    eligible <- which(distance - min(distance) < 1e-9)
+    cat('NEWLINE NO PARTNER WITHIN THE AGREEMENT WINDOW, USING THE CLOSEST NEWLINE')
+  }
+  index_part   <- eligible[sample.int(length(eligible), 1)]
+  partner_name <- colnames(precan_probs)[index_part]
+
+  # The partner's shown choices are one random run. Redraw it until its expected agreement with the
+  # participant's choice probabilities is in the window, keeping the closest run if none is.
+  run_agreement <- function(ac) mean(ifelse(ac == 1, p_ppt, 1 - p_ppt))
+  partner_ac    <- precan_df[[partner_name]]
+  best_ac       <- partner_ac
+  redraws       <- 0
+  while (!in_window(run_agreement(partner_ac)) && redraws < max_redraws) {
+    partner_ac <- ifelse(runif(nrow(trials)) < precan_probs[, index_part], 1, 2)
+    if (abs(run_agreement(partner_ac) - (lower + upper) / 2) < abs(run_agreement(best_ac) - (lower + upper) / 2)) {
+      best_ac <- partner_ac
     }
+    redraws <- redraws + 1
+  }
+  if (!in_window(run_agreement(partner_ac))) partner_ac <- best_ac
 
-    index_part_1 <- which((similarity_vec > 0.3 & similarity_vec < 0.5), arr.ind = T)
-    index_part   <- sample(index_part_1, 1)
+    cat("NEWLINE PARTNER'S PARAMETERS ARE", partner_name,
+        "NEWLINE EXPECTED AGREEMENT", round(expected_agreement[index_part], 3),
+        "NEWLINE AGREEMENT OF SHOWN CHOICES", round(run_agreement(partner_ac), 3),
+        "AFTER", redraws, "REDRAWS NEWLINENEWLINE")
 
-    cat("NEWLINE PARTNER'S PARAMETERS ARE",colnames(bound_dfs)[index_part+5], "NEWLINENEWLINE")
-
-    partner_decisions <- bound_dfs %>%
-      dplyr::select(1:4, index_part+5) %>%
-      rename(Ac = 5)
+    partner_decisions <- trials %>% mutate(Ac = partner_ac)
 
     if (shuffle == T) {
       set.seed(156)
@@ -255,10 +353,33 @@ matching_partner_incremental_fit <- function(phase1data, precan_df, shuffle = T,
 
   return(list(
     phase1pars, # Participant parameters
-    colnames(bound_dfs)[index_part + 5], # Partner parameters
+    partner_name, # Partner parameters
     partner_decisions # Partner decisions, phase 2
   ))
 
+}
+
+# Probability of choosing option 1 on each trial (columns ppt1, par1, ppt2, par2) for parameters
+# c(alpha, beta). Same utility as simulate_phase_decisions.
+choice_prob_1 <- function(parms, trials){
+  alpha <- as.numeric(parms[1])
+  beta  <- as.numeric(parms[2])
+  s1 <- as.numeric(trials[[1]]) / 10
+  o1 <- as.numeric(trials[[2]]) / 10
+  s2 <- as.numeric(trials[[3]]) / 10
+  o2 <- as.numeric(trials[[4]]) / 10
+  val1 <- alpha * s1 + beta * pmax(s1 - o1, 0)
+  val2 <- alpha * s2 + beta * pmax(s2 - o2, 0)
+  return(1 / (1 + exp(-(val1 - val2))))
+}
+
+# Matrix of choice probabilities (trials x partners), one column per pre-computed partner
+partner_probabilities <- function(precan_df){
+  trials   <- precan_df %>% dplyr::select(ppt1:par2)
+  partners <- setdiff(colnames(precan_df), c("ppt1", "par1", "ppt2", "par2"))
+  probs    <- sapply(partners, function(p) choice_prob_1(as.numeric(strsplit(p, " ")[[1]]), trials))
+  colnames(probs) <- partners
+  return(probs)
 }
 
 matching_partner_phase2 <- function(Phase1Data, data, shuffle = F, file_loc = F){
@@ -583,6 +704,9 @@ simulate_phase_decisions <- function(parms, data, phase = 2){
   res = 30; # resolution of belief grid
   T1  = length(data %>% filter(Phase == phase) %>% rownames());  # trials for phase 1
 
+  # Use only the trials of the given phase
+  data <- data %>% filter(Phase == phase)
+
   #Phase 1
   alpha            = as.numeric(parms[1])
   beta             = as.numeric(parms[2])
@@ -629,42 +753,26 @@ simulate_phase_decisions <- function(parms, data, phase = 2){
 
 precan_partners <- function(data){
 
+  # Partner grid: alpha 0-16 and beta -16 to 16 in steps of 1 (the original used steps of 2).
+  # Pairs with alpha == beta or alpha == -beta are excluded, as in the original.
   limit             =  16
-  alpha             =  seq(0, limit, 2)
-  beta              =  seq(-limit, limit, 2)
+  alpha             =  seq(0, limit, 1)
+  beta              =  seq(-limit, limit, 1)
   partner_types     =  apply(expand.grid(alpha, beta), 1, paste, collapse=" ")
   partner_exclude   =  rep(NA, limit)
   partner_exclude2  =  rep(NA, limit)
   for(i in 1:(limit+1)){partner_exclude[i] = paste(i-1, i-1, sep = ' ')}
   for(i in 1:(limit))  {partner_exclude2[i]= paste(i, -i, sep = ' ')}
   partner_types     =  setdiff(partner_types, c(partner_exclude, partner_exclude2))
-  partner_choices   =  list()
-
-  for (i in 1:length(alpha)){
-
-    beta_sweep <- foreach (j = 1:length(beta), .combine = rbind)%dopar%{
-
-      phasedecs <- simulate_phase_decisions(c(alpha[i], beta[j]), data, phase = 2) %>%
-        mutate(parsa = alpha[i], parsb = beta[j])
-
-    }
-
-    partner_choices[[i]] <- beta_sweep
-
+  # One random run of each partner's choices on the stage two trials, in the order of
+  # partner_types. Same result as simulating each partner with simulate_phase_decisions, without
+  # rebuilding the data frame for every partner, which took several seconds with this grid.
+  trials <- data %>% filter(Phase == 2)
+  partner_choices_df <- data.frame(ppt1 = trials[, 3], par1 = trials[, 4], ppt2 = trials[, 5], par2 = trials[, 6])
+  for (p in partner_types) {
+    pchoose1 <- choice_prob_1(as.numeric(strsplit(p, " ")[[1]]), partner_choices_df[, 1:4])
+    partner_choices_df[[p]] <- ifelse(runif(nrow(trials)) < pchoose1, 1, 2)
   }
-
-  for (i in 1:length(alpha)) {
-    partner_choices[[i]] <- split(partner_choices[[i]],partner_choices[[i]]$parsb)
-    for(j in 1:length(beta)){
-    colnames(partner_choices[[i]][[j]])[5] <- paste(partner_choices[[i]][[j]][1,6], partner_choices[[i]][[j]][1,7])
-    partner_choices[[1]][[1]] <- partner_choices[[1]][[1]] %>% mutate(partner_choices[[i]][[j]])
-    }
-  }
-
-  partner_choices_df <- partner_choices[[1]][[1]] %>%
-    dplyr::select(1:4,
-      all_of(partner_types)
-      )
 
   return(partner_choices_df)
 }
@@ -757,19 +865,23 @@ mysamp <- function(n, m, s, lwr, upr, nnorm) {
 }
 
 # Wrapper function to load in existing variables and data
-model_wrapper <- function(participant_responses) {
+model_wrapper <- function(participant_responses, lower = 0.3, upper = 0.5) {
   return(
     matching_partner_incremental_fit(
         phase1data = participant_responses,
         precan_df,
+        precan_probs,
         shuffle = T,
-        file_loc = F)
+        file_loc = F,
+        lower = lower,
+        upper = upper)
   )
 }
 
 # Setup -----------------------------------------------------------------
 full_data <- read.csv(text = paste0("${MODEL_DATA}")) %>% dplyr::select(-X)
 precan_df <- precan_partners(full_data)
+precan_probs <- partner_probabilities(precan_df)
 `;
 
 /**
@@ -844,11 +956,19 @@ class Compute {
   private setupResult?: Promise<number>;
   private modelResult?: Promise<ModelResult>;
 
+  // Agreement window, checked and converted to proportions by `resolveAgreementWindow`
+  private agreementWindow: AgreementWindow;
+
   /**
    * Create the WebR instance. Without offline packages, WebR uses its default CDN and package
    * repository.
+   * @param {AgreementWindow} agreementWindow how often the partner should agree with the participant,
+   * as a range (`{ lower: 20, upper: 40 }`) or a median (`{ median: 40 }`), in percent. Defaults to
+   * 30-50%. The window must lie within 20-80% (`AGREEMENT_LIMITS`). It is checked by `setup`, so an
+   * invalid window is shown on the error screen.
    */
-  constructor() {
+  constructor(agreementWindow: AgreementWindow = DEFAULT_AGREEMENT_WINDOW) {
+    this.agreementWindow = agreementWindow;
     this.offline = shouldUseOfflinePackages();
     this.webR = new WebR(
       this.offline
@@ -889,6 +1009,8 @@ class Compute {
     const startTime = performance.now();
     const timeLeft = () => SETUP_TIME_LIMIT - (performance.now() - startTime);
 
+    runStepSync("checking the agreement window", () => resolveAgreementWindow(this.agreementWindow));
+
     consola.start(`Setting up WebR with ${this.offline ? "offline" : "online"} packages...`);
     await runStep("starting WebR", timeLeft(), () => this.webR.init());
 
@@ -921,11 +1043,13 @@ class Compute {
     await this.setup();
 
     const startTime = performance.now();
-    consola.start("Running the partner model...");
+    const { lower, upper } = resolveAgreementWindow(this.agreementWindow);
+    consola.start(`Running the partner model (agreement ${Math.round(lower * 100)}-${Math.round(upper * 100)}%)...`);
     const response = await runStep("running the model", MODEL_TIME_LIMIT, async () => {
-      // The choices are passed as a JSON string bound to `choices` in the evaluation environment
-      const result = await this.webR.evalR("model_wrapper(fromJSON(choices))", {
-        env: { choices: JSON.stringify(choices) },
+      // The choices are passed as a JSON string bound to `choices` in the evaluation environment,
+      // with the agreement window bound to `lower` and `upper`
+      const result = await this.webR.evalR("model_wrapper(fromJSON(choices), lower, upper)", {
+        env: { choices: JSON.stringify(choices), lower, upper },
       });
       try {
         return (await result.toJs()) as WebRDataJsNode;
