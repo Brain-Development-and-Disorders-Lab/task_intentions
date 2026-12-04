@@ -3,6 +3,8 @@
     "partner": "default",
     "requireID": false,
     "useButtonInput": false,
+    "partnerSimilarityLower": 30,
+    "partnerSimilarityUpper": 50,
     "enableSocialStatusQuestionnaire": false,
     "enableEndingQuestionnaires": false,
     "useAdultQuestionnaires": false,
@@ -14,9 +16,7 @@
     "isPartnerHighStatusPhaseThree": false,
     "enableCyberball": false,
     "cyberballIsInclusive": true,
-    "cyberballIsPartnerHighStatus": true,
-    "partnerSimilarityLower": 30,
-    "partnerSimilarityUpper": 50
+    "cyberballIsPartnerHighStatus": true
   },
   "features": {
     "enableFullscreen": true,

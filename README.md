@@ -45,6 +45,8 @@ Manipulations are set in Gorilla, or in `config.json` for the desktop app. Defau
 | `partner`                         | string  | `"default"` | `"default"` for the full trial set, `"test"` for 10 trials per stage                             |
 | `requireID`                       | boolean | `false`     | Ask for an 8-digit participant ID at the start                                                   |
 | `useButtonInput`                  | boolean | `false`     | Button-box input (keys 1, 2, 3), MRI trigger (5) and facilitator (c) waiting screens             |
+| `partnerSimilarityLower`          | number  | `30`        | Lower bound, in percent, of the stage-two partner's agreement with the participant, within 20-80 |
+| `partnerSimilarityUpper`          | number  | `50`        | Upper bound, in percent, of the stage-two partner's agreement with the participant, within 20-80 |
 | `enableSocialStatusQuestionnaire` | boolean | `false`     | Social status questionnaire before the first game                                                |
 | `enableEndingQuestionnaires`      | boolean | `false`     | Screentime, DASS-21 and Demographics questionnaires and a resources page at the end              |
 | `useAdultQuestionnaires`          | boolean | `false`     | Adult versions of DASS-21 and Demographics (adolescent when `false`)                             |
@@ -57,8 +59,6 @@ Manipulations are set in Gorilla, or in `config.json` for the desktop app. Defau
 | `enableCyberball`                 | boolean | `false`     | Cyberball game before stage one                                                                  |
 | `cyberballIsInclusive`            | boolean | `true`      | Cyberball inclusion mode (exclusion when `false`)                                                |
 | `cyberballIsPartnerHighStatus`    | boolean | `true`      | Cyberball partner A has high status (low when `false`)                                           |
-| `partnerSimilarityLower`          | number  | `30`        | Lower bound, in percent, of the stage-two partner's agreement with the participant, within 20-80 |
-| `partnerSimilarityUpper`          | number  | `50`        | Upper bound, in percent, of the stage-two partner's agreement with the participant, within 20-80 |
 
 The features `enableFullscreen`, `enablePreviousExperimentPrompt` and `enableTutorialOverlay` are set at build time and can be changed in `config.json`. See [Configuration](https://github.com/Brain-Development-and-Disorders-Lab/task_intentions/wiki/Configuration).
 
