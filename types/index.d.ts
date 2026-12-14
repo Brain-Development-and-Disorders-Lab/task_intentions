@@ -230,6 +230,38 @@ export type ModelResult = ModelResponse & {
   duration: number;
 };
 
+// Version of the R model: `FUNCTIONS` ("original") or `FUNCTIONS_ALTERNATIVE` ("alternative")
+export type MatchingModel = "original" | "alternative";
+
+/**
+ * How often, in percent of stage two trials, the partner should make the same choice as the
+ * participant. Used only by the alternative model. 50% is what a partner choosing at random would
+ * give. Give either:
+ * - a range: `{ lower: 20, upper: 40 }` selects partners with agreement between 20% and 40%, or
+ * - a median: `{ median: 40 }` selects partners within `width` of it, `width` being 10 unless
+ *   given, so `{ median: 40 }` is 30-50% and `{ median: 40, width: 5 }` is 35-45%. The median is
+ *   in steps of 10.
+ * The window must lie within `AGREEMENT_LIMITS` in `src/classes/Compute.ts` (20-80%), so with the
+ * default width the median is 30-70. The bounds are exclusive. If no partner is in the window, a
+ * partner closest to its middle is used.
+ */
+export type AgreementWindow = { lower: number; upper: number } | { median: number; width?: number };
+
+// Options of the `Compute` constructor
+export type ComputeOptions = {
+  // Version of the R model, "original" unless given
+  model?: MatchingModel;
+  // Agreement window of the alternative model, `DEFAULT_AGREEMENT_WINDOW` unless given
+  agreementWindow?: AgreementWindow;
+};
+
+// Manipulations read by `getComputeOptions`, which can be text on Gorilla
+export type MatchingManipulations = {
+  useAlternativeMatching: unknown;
+  partnerSimilarityLower: unknown;
+  partnerSimilarityUpper: unknown;
+};
+
 export type CyberballGameState = {
   ballOwner: "participant" | "partnerA" | "partnerB";
   canToss: boolean;
@@ -469,9 +501,8 @@ export type Dataframe = {
   server_beta_ppt: number;
   server_alpha_par: number;
   server_beta_par: number;
-  // R model that generated the partner ("original" or "alternative") and its agreement window in
-  // percent (NaN for the original model). Recorded with the parameters, otherwise "" and NaN.
-  matching_model: "" | "original" | "alternative";
+  // R model version and agreement window in percent (NaN for the original model)
+  matching_model: "" | MatchingModel;
   agreement_lower: number;
   agreement_upper: number;
   setupDuration: number;

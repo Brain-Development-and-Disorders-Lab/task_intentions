@@ -1,48 +1,27 @@
 /**
  * @file `Compute` class, which runs the R model that generates the stage two partner in the
- * browser with WebR. The model fits the participant's stage one choices, then picks a partner whose
- * choices agree with the participant's on a share of the stage two trials: 30-50% for the original
- * model, and an agreement window (30-50% by default) for the alternative model.
+ * browser with WebR. The model fits the participant's stage one choices, then selects a partner
+ * whose choices agree with the participant's on a proportion of the stage two trials.
  *
- * There are two versions of the R model, and one is chosen when the class is created:
+ * The constructor options select the version of the R model:
+ * - `"original"` (`FUNCTIONS`), the default
+ * - `"alternative"` (`FUNCTIONS_ALTERNATIVE`), which takes an agreement window (`AgreementWindow`)
  *
- * - `"original"` (`FUNCTIONS`, the default): the model used up to v1.7.13, with the 30-50% window.
- * - `"alternative"` (`FUNCTIONS_ALTERNATIVE`): the collaborator's alternative version. Set with the
- *   `useAlternativeMatching` manipulation. Differences from the original:
- *
- *   1. Each partner's agreement is compared with that partner (the original compared partner i - 1,
- *      then used partner i).
- *   2. Partners are simulated on the 54 `Phase == 2` trials (the original used rows 1-54 of
- *      `MODEL_DATA`: the 36 stage one trials and the first 18 stage two trials).
- *   3. Agreement is the expected agreement from the choice probabilities of the participant and the
- *      partner, not the agreement of one random simulation of each.
- *   4. A partner is drawn with `sample.int`, so a single eligible partner is drawn correctly, and if
- *      none is eligible a partner closest to the middle of the window is used.
- *   5. The partner's 54 shown choices are redrawn (up to 100 times) until their expected agreement
- *      with the participant's choice probabilities is also within the window.
- *   6. The agreement window can be set, as a range or a median (`AgreementWindow`). It must lie
- *      within 20-80% (`AGREEMENT_LIMITS`), where partners can be found for most participants. The
- *      default is the original 30-50%. `src/index.tsx`
- *      gives the range from the `partnerSimilarityLower` and `partnerSimilarityUpper`
- *      manipulations.
- *   7. The partner grid is alpha 0-16 and beta -16 to 16 in steps of 1 (the original used steps of
- *      2), 528 partners. `precan_partners` builds their choices directly from the choice
- *      probabilities, which is faster than the original loop.
- *
- * Use `new Compute()` for the original, and `new Compute({ model: "alternative" })`,
- * `new Compute({ model: "alternative", agreementWindow: { median: 40 } })` or
- * `new Compute({ model: "alternative", agreementWindow: { lower: 20, upper: 40 } })` for the
- * alternative. `getComputeOptions` gives the options from the manipulations.
- *
- * The agreement window is resolved once, in the constructor. An invalid window makes `setup` reject
- * with a `ComputeError`, before WebR starts.
- *
- * `setup` and `runModel` each run once and return the same promise to every caller. A step that
- * fails, or exceeds its time limit, rejects with a `ComputeError` that names the step.
+ * `getComputeOptions` creates the options from the manipulations. `setup` and `runModel` each run
+ * once and return the same promise to every caller. A step that fails, or exceeds its time limit,
+ * rejects with a `ComputeError` that names the step.
  *
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
-import type { ModelInput, ModelResponse, ModelResult } from "types";
+import type {
+  AgreementWindow,
+  ComputeOptions,
+  MatchingManipulations,
+  MatchingModel,
+  ModelInput,
+  ModelResponse,
+  ModelResult,
+} from "types";
 import consola from "consola";
 import { WebR } from "webr";
 import { WebRDataJsNode } from "webr/dist/webR/robj";
@@ -51,29 +30,12 @@ import { WebRDataJsNode } from "webr/dist/webR/robj";
 const SETUP_TIME_LIMIT = 3 * 60 * 1000;
 const MODEL_TIME_LIMIT = 3 * 60 * 1000;
 
-// Version of the R model: `FUNCTIONS` ("original") or `FUNCTIONS_ALTERNATIVE` ("alternative")
-export type MatchingModel = "original" | "alternative";
-
 // Limits of the agreement window, in percent. Outside 20-80%, simulations found no partner in the
 // window for many participants, as their own choices are not predictable enough.
 // `AGREEMENT_LIMITS` in `electron/config.js` repeats them.
 export const AGREEMENT_LIMITS = { lower: 20, upper: 80 };
 
-/**
- * How often, in percent of stage two trials, the partner should make the same choice as the
- * participant. Used only by the alternative model. 50% is what a partner choosing at random would
- * give. Give either:
- * - a range: `{ lower: 20, upper: 40 }` selects partners with agreement between 20% and 40%, or
- * - a median: `{ median: 40 }` selects partners within `width` of it, `width` being 10 unless
- *   given, so `{ median: 40 }` is 30-50% and `{ median: 40, width: 5 }` is 35-45%. The median is
- *   in steps of 10.
- * The window must lie within `AGREEMENT_LIMITS` (20-80%), so with the default width the median is
- * 30-70. The bounds are exclusive. If no partner is in the window, a partner closest to its middle
- * is used.
- */
-export type AgreementWindow = { lower: number; upper: number } | { median: number; width?: number };
-
-// The original window: agreement between 30% and 50%
+// Default agreement window of the alternative model, in percent
 export const DEFAULT_AGREEMENT_WINDOW: { lower: number; upper: number } = { lower: 30, upper: 50 };
 
 /**
@@ -111,22 +73,6 @@ export const resolveAgreementWindow = (agreementWindow: AgreementWindow): { lowe
   return { lower: lower / 100, upper: upper / 100 };
 };
 
-// Options of the `Compute` constructor
-export type ComputeOptions = {
-  // Version of the R model, "original" unless given
-  model?: MatchingModel;
-  // Agreement window of the alternative model, `DEFAULT_AGREEMENT_WINDOW` unless given. Not used by
-  // the original model.
-  agreementWindow?: AgreementWindow;
-};
-
-// Manipulations read by `getComputeOptions`. On Gorilla they can be text, such as "true" or "40".
-type MatchingManipulations = {
-  useAlternativeMatching: unknown;
-  partnerSimilarityLower: unknown;
-  partnerSimilarityUpper: unknown;
-};
-
 /**
  * Read a boolean manipulation, which Gorilla can give as the text "true" or "false"
  * @param {unknown} value the manipulation value
@@ -135,13 +81,12 @@ type MatchingManipulations = {
 const isTrue = (value: unknown): boolean => value === true || String(value).trim().toLowerCase() === "true";
 
 /**
- * Get the `Compute` options from the manipulations. The partner similarity range is used only with
- * `useAlternativeMatching`. Otherwise it is ignored, and a console warning is logged if it differs
- * from `DEFAULT_AGREEMENT_WINDOW`.
+ * Get the `Compute` options from the manipulations. Without `useAlternativeMatching`, the partner
+ * similarity range is not used, and a console warning is logged if it differs from
+ * `DEFAULT_AGREEMENT_WINDOW`.
  * @param {MatchingManipulations} manipulations the `useAlternativeMatching`,
  * `partnerSimilarityLower` and `partnerSimilarityUpper` manipulations
- * @return {ComputeOptions} the options. With `useAlternativeMatching`, an invalid range is passed
- * on, and `setup` rejects.
+ * @return {ComputeOptions} the options, with the range unchecked
  */
 export const getComputeOptions = (manipulations: MatchingManipulations): ComputeOptions => {
   // Gorilla gives number manipulations as text, so they are converted here
@@ -334,8 +279,7 @@ const MODEL_DATA = `,ID,Trial,Option1_PPT,Option1_Partner,Option2_PPT,Option2_Pa
 125,NA,125,10,5,8,1,1,2,NA,NA,3
 126,NA,126,11,5,9,1,1,2,NA,NA,3`;
 
-// Original R model, used by default. Defines `model_wrapper`, then simulates the choices of every
-// candidate partner (`precan_df`) when evaluated.
+// Original R model. Defines `model_wrapper(participant_responses)`.
 const FUNCTIONS = `
 # Barnby (2022) Inequality Aversion and Paranoia
 #
@@ -916,10 +860,7 @@ full_data <- read.csv(text = paste0("${MODEL_DATA}")) %>% dplyr::select(-X)
 precan_df <- precan_partners(full_data)
 `;
 
-// R model used with `useAlternativeMatching` (the collaborator's alternative version, see the file
-// comment). Defines `model_wrapper`, which also takes the agreement window, then simulates the
-// choices of every candidate partner (`precan_df`) and their choice probabilities (`precan_probs`)
-// when evaluated.
+// Alternative R model. Defines `model_wrapper(participant_responses, lower, upper)`.
 const FUNCTIONS_ALTERNATIVE = `
 # Barnby (2022) Inequality Aversion and Paranoia
 #
@@ -1597,8 +1538,7 @@ const runStepSync = <T>(step: string, action: () => T): T => {
 const isFiniteNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
 /**
- * Runs the R model in the browser with WebR. The version of the R model is set by the constructor
- * options.
+ * Runs the R model in the browser with WebR
  */
 class Compute {
   private webR: WebR;
@@ -1613,17 +1553,16 @@ class Compute {
   // Version of the R model
   public readonly model: MatchingModel;
 
-  // Agreement window of the alternative model as proportions (0-1), or the error from checking it,
-  // which `setup` reports. Neither is set for the original model.
+  // Agreement window of the alternative model as proportions (0-1), or the error from resolving it.
+  // Neither is set for the original model.
   private agreement?: { lower: number; upper: number };
   private agreementError?: unknown;
 
   /**
-   * Create the WebR instance. Without offline packages, WebR uses its default CDN and package
-   * repository.
-   * @param {ComputeOptions} options the version of the R model, "original" unless given, and the
-   * agreement window of the alternative model. The window is resolved here. If it is invalid, the
-   * error is kept and `setup` rejects with it.
+   * Create the WebR instance and resolve the agreement window. An invalid window is reported by
+   * `setup`.
+   * @param {ComputeOptions} options the R model version, "original" unless given, and the agreement
+   * window of the alternative model
    */
   constructor(options: ComputeOptions = {}) {
     this.model = options.model ?? "original";
@@ -1646,9 +1585,8 @@ class Compute {
   }
 
   /**
-   * Start WebR, install and check the R packages, and evaluate the model script. Only the first
-   * call starts the setup; later calls return the same promise. Rejects before WebR starts if the
-   * agreement window is invalid.
+   * Check the agreement window, start WebR, install and check the R packages, and evaluate the
+   * model script. Only the first call starts the setup; later calls return the same promise.
    * @return {Promise<number>} resolves with the setup duration in ms when the model is ready to run
    */
   public setup(): Promise<number> {
@@ -1668,12 +1606,12 @@ class Compute {
   }
 
   /**
-   * The model version and agreement window, recorded with the model parameters
-   * @return {{ model: MatchingModel, agreementLower: number, agreementUpper: number }} the agreement
-   * bounds are in percent, and NaN for the original model or an invalid window
+   * The R model version and agreement window, recorded with the model parameters
+   * @return {{ model: MatchingModel, agreementLower: number, agreementUpper: number }} the bounds in
+   * percent, NaN for the original model or an invalid window
    */
   public get matching(): { model: MatchingModel; agreementLower: number; agreementUpper: number } {
-    // Proportions such as 0.35 are not exact, so round to 0.1 percent
+    // Round to 0.1 percent, as proportions such as 0.35 are not exact
     const toPercent = (proportion?: number) => (proportion === undefined ? NaN : Math.round(proportion * 1000) / 10);
     return {
       model: this.model,
@@ -1738,8 +1676,8 @@ class Compute {
         : "Running the partner model..."
     );
     const response = await runStep("running the model", MODEL_TIME_LIMIT, async () => {
-      // The choices are passed as a JSON string bound to `choices` in the evaluation environment. The
-      // alternative model also takes its agreement window, bound to `lower` and `upper`.
+      // The choices are bound to `choices` as a JSON string, and the agreement window to `lower` and
+      // `upper`
       const result = this.agreement
         ? await this.webR.evalR("model_wrapper(fromJSON(choices), lower, upper)", {
             env: { choices: JSON.stringify(choices), ...this.agreement },
