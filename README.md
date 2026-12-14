@@ -11,11 +11,12 @@ Full documentation is in the [wiki](https://github.com/Brain-Development-and-Dis
 > [!WARNING]
 > Versions before v1.7.2 are deprecated. They depend on an external server for the partner model and must not be used for data collection. Use v1.7.2 or later.
 
-| Version                                                                                                | Notes                                                                                                                                   |
-| ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| [v1.7.13](https://github.com/Brain-Development-and-Disorders-Lab/task_intentions/releases/tag/v1.7.13) | Latest. Social status, Cyberball and questionnaires that can be turned on or off. Package management moved to [pnpm](https://pnpm.io/). |
-| [v1.7.2](https://github.com/Brain-Development-and-Disorders-Lab/task_intentions/releases/tag/v1.7.2)   | Button-box input for MRI, with a trigger waiting period. The partner model runs in the browser with WebR, so no server is needed.       |
-| [v1.7.0](https://github.com/Brain-Development-and-Disorders-Lab/task_intentions/releases/tag/v1.7.0)   | Three-stage task. The partner model runs on an external server.                                                                         |
+| Version                                                                                                | Notes                                                                                                                                                     |
+| ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [v1.8.0](https://github.com/Brain-Development-and-Disorders-Lab/task_intentions/releases/tag/v1.8.0)   | Latest. Offline desktop app for Windows and macOS. Optional alternative partner model with a configurable agreement window. Configurable button-box keys. |
+| [v1.7.13](https://github.com/Brain-Development-and-Disorders-Lab/task_intentions/releases/tag/v1.7.13) | Social status, Cyberball and questionnaires that can be turned on or off. Package management moved to [pnpm](https://pnpm.io/).                           |
+| [v1.7.2](https://github.com/Brain-Development-and-Disorders-Lab/task_intentions/releases/tag/v1.7.2)   | Button-box input for MRI, with a trigger waiting period. The partner model runs in the browser with WebR, so no server is needed.                         |
+| [v1.7.0](https://github.com/Brain-Development-and-Disorders-Lab/task_intentions/releases/tag/v1.7.0)   | Three-stage task. The partner model runs on an external server.                                                                                           |
 
 Each version includes the features of earlier versions. See [CHANGELOG.md](CHANGELOG.md) for details.
 
@@ -103,7 +104,7 @@ pnpm start
 
 When adding a manipulation to `src/configuration.ts`, also add it to `electron/config.default.json`. A test checks that the two match.
 
-Pushing a tag that matches the `package.json` version (for example `v1.7.14`) builds both apps and the Gorilla bundle and publishes them as a GitHub release. See [Releases](https://github.com/Brain-Development-and-Disorders-Lab/task_intentions/wiki/Releases).
+Pushing a tag that matches the `package.json` version (for example `v1.8.1`) builds both apps and the Gorilla bundle and publishes them as a GitHub release. See [Releases](https://github.com/Brain-Development-and-Disorders-Lab/task_intentions/wiki/Releases).
 
 See the [Developer Guide](https://github.com/Brain-Development-and-Disorders-Lab/task_intentions/wiki/Developer-Guide) for the project layout and common changes.
 

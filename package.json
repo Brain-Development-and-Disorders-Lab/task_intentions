@@ -1,6 +1,6 @@
 {
   "name": "task_intentions",
-  "version": "1.7.13",
+  "version": "1.8.0",
   "description": "Intentions Game",
   "private": true,
   "main": "electron/main.js",

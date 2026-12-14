@@ -4,7 +4,7 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.8.0] - 2026-12-14
 
 ### Added
 
@@ -89,7 +89,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 Initial release: the three-stage task, with the partner model computed on an external server, which requires an internet connection.
 
-[unreleased]: https://github.com/Brain-Development-and-Disorders-Lab/task_intentions/compare/v1.7.13...HEAD
+[1.8.0]: https://github.com/Brain-Development-and-Disorders-Lab/task_intentions/compare/v1.7.13...v1.8.0
 [1.7.13]: https://github.com/Brain-Development-and-Disorders-Lab/task_intentions/compare/v1.7.2...v1.7.13
 [1.7.2]: https://github.com/Brain-Development-and-Disorders-Lab/task_intentions/compare/v1.7.0...v1.7.2
 [1.7.0]: https://github.com/Brain-Development-and-Disorders-Lab/task_intentions/releases/tag/v1.7.0
