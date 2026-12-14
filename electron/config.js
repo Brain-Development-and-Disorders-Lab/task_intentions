@@ -4,7 +4,10 @@
  *
  * `config.json` may contain any subset of the settings in `config.default.json`. An unknown
  * section or setting, a value of the wrong type, or a value not listed in `ALLOWED_VALUES` is an
- * error. Each key binding must be a single character, and no two bindings may share a key.
+ * error. Each key binding must be a single character, and no two bindings may share a key. With
+ * `useAlternativeMatching`, the partner similarity range must lie within `AGREEMENT_LIMITS`, as in
+ * `resolveAgreementWindow` in `src/classes/Compute.ts`. Without it, the range is not checked, as it
+ * is not used, and the task only warns about it in the console if it differs from the defaults.
  *
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
@@ -12,6 +15,9 @@ const fs = require("fs");
 const path = require("path");
 
 const DEFAULTS = JSON.parse(fs.readFileSync(path.join(__dirname, "config.default.json"), "utf8"));
+
+// Limits, in percent, of the partner similarity range (`AGREEMENT_LIMITS` in `src/classes/Compute.ts`)
+const AGREEMENT_LIMITS = { lower: 20, upper: 80 };
 
 // Settings that accept only some values
 const ALLOWED_VALUES = {
@@ -23,6 +29,7 @@ const ALLOWED_VALUES = {
 /**
  * Read `config.json`, creating it from the defaults if missing, and check each setting
  * @param {string} configPath location of `config.json`
+ * @throws {Error} if a setting is invalid, as described in the file comment
  * @return {{ manipulations: object, features: object, bindings: object }} the defaults, overridden by `config.json`
  */
 const loadConfig = configPath => {
@@ -61,11 +68,29 @@ const loadConfig = configPath => {
     throw new Error(`"bindings.${names.join('" and "bindings.')}" are both ${JSON.stringify(duplicate)}`);
   }
 
+  const manipulations = { ...DEFAULTS.manipulations, ...file.manipulations };
+
+  // Check the range when it is used, so the app does not start with a range the model rejects
+  if (manipulations.useAlternativeMatching) {
+    const { partnerSimilarityLower: lower, partnerSimilarityUpper: upper } = manipulations;
+    if (!Number.isFinite(lower) || !Number.isFinite(upper) || lower >= upper) {
+      throw new Error(
+        `"manipulations.partnerSimilarityLower" (${lower}) must be below "manipulations.partnerSimilarityUpper" (${upper})`
+      );
+    }
+    if (lower < AGREEMENT_LIMITS.lower || upper > AGREEMENT_LIMITS.upper) {
+      throw new Error(
+        `"manipulations.partnerSimilarityLower" and "manipulations.partnerSimilarityUpper" (${lower}-${upper}) ` +
+          `must be within ${AGREEMENT_LIMITS.lower}-${AGREEMENT_LIMITS.upper}`
+      );
+    }
+  }
+
   return {
-    manipulations: { ...DEFAULTS.manipulations, ...file.manipulations },
+    manipulations,
     features: { ...DEFAULTS.features, ...file.features },
     bindings,
   };
 };
 
-module.exports = { DEFAULTS, loadConfig };
+module.exports = { AGREEMENT_LIMITS, DEFAULTS, loadConfig };

@@ -3,6 +3,7 @@
     "partner": "default",
     "requireID": false,
     "useButtonInput": false,
+    "useAlternativeMatching": false,
     "partnerSimilarityLower": 30,
     "partnerSimilarityUpper": 50,
     "enableSocialStatusQuestionnaire": false,

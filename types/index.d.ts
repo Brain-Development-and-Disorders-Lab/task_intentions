@@ -469,6 +469,11 @@ export type Dataframe = {
   server_beta_ppt: number;
   server_alpha_par: number;
   server_beta_par: number;
+  // R model that generated the partner ("original" or "alternative") and its agreement window in
+  // percent (NaN for the original model). Recorded with the parameters, otherwise "" and NaN.
+  matching_model: "" | "original" | "alternative";
+  agreement_lower: number;
+  agreement_upper: number;
   setupDuration: number;
   operationDuration: number;
 

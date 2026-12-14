@@ -1,29 +1,41 @@
 /**
  * @file `Compute` class, which runs the R model that generates the stage two partner in the
  * browser with WebR. The model fits the participant's stage one choices, then picks a partner whose
- * choices agree with the participant's on a set proportion of the stage two trials (the agreement
- * window, 30-50% by default). Changes from the model used up to v1.7.13:
+ * choices agree with the participant's on a share of the stage two trials: 30-50% for the original
+ * model, and an agreement window (30-50% by default) for the alternative model.
  *
- * 1. Each partner's agreement is compared with that partner (the original compared partner i - 1,
- *    then used partner i).
- * 2. Partners are simulated on the 54 `Phase == 2` trials (the original used rows 1-54 of
- *    `MODEL_DATA`: the 36 stage one trials and the first 18 stage two trials).
- * 3. Agreement is the expected agreement from the choice probabilities of the participant and the
- *    partner, not the agreement of one random simulation of each.
- * 4. A partner is drawn with `sample.int`, so a single eligible partner is drawn correctly, and if
- *    none is eligible a partner closest to the middle of the window is used.
- * 5. The partner's 54 shown choices are redrawn (up to 100 times) until their expected agreement
- *    with the participant's choice probabilities is also within the window.
- * 6. The agreement window can be set, as a range or a median, with the constructor argument
- *    (`AgreementWindow`). It must lie within 20-80%, where partners can be found for most
- *    participants. The default is the previous 30-50%.
- * 7. The partner grid is alpha 0-16 and beta -16 to 16 in steps of 1 (the original used steps of
- *    2), 528 partners. `precan_partners` builds their choices directly from the choice
- *    probabilities, which is faster than the original loop.
+ * There are two versions of the R model, and one is chosen when the class is created:
  *
- * The window is given as `new Compute({ lower: 20, upper: 40 })` or `new Compute({ median: 40 })`.
- * `src/index.tsx` gives the range from the `partnerSimilarityLower` and `partnerSimilarityUpper`
- * settings.
+ * - `"original"` (`FUNCTIONS`, the default): the model used up to v1.7.13, with the 30-50% window.
+ * - `"alternative"` (`FUNCTIONS_ALTERNATIVE`): the collaborator's alternative version. Set with the
+ *   `useAlternativeMatching` manipulation. Differences from the original:
+ *
+ *   1. Each partner's agreement is compared with that partner (the original compared partner i - 1,
+ *      then used partner i).
+ *   2. Partners are simulated on the 54 `Phase == 2` trials (the original used rows 1-54 of
+ *      `MODEL_DATA`: the 36 stage one trials and the first 18 stage two trials).
+ *   3. Agreement is the expected agreement from the choice probabilities of the participant and the
+ *      partner, not the agreement of one random simulation of each.
+ *   4. A partner is drawn with `sample.int`, so a single eligible partner is drawn correctly, and if
+ *      none is eligible a partner closest to the middle of the window is used.
+ *   5. The partner's 54 shown choices are redrawn (up to 100 times) until their expected agreement
+ *      with the participant's choice probabilities is also within the window.
+ *   6. The agreement window can be set, as a range or a median (`AgreementWindow`). It must lie
+ *      within 20-80% (`AGREEMENT_LIMITS`), where partners can be found for most participants. The
+ *      default is the original 30-50%. `src/index.tsx`
+ *      gives the range from the `partnerSimilarityLower` and `partnerSimilarityUpper`
+ *      manipulations.
+ *   7. The partner grid is alpha 0-16 and beta -16 to 16 in steps of 1 (the original used steps of
+ *      2), 528 partners. `precan_partners` builds their choices directly from the choice
+ *      probabilities, which is faster than the original loop.
+ *
+ * Use `new Compute()` for the original, and `new Compute({ model: "alternative" })`,
+ * `new Compute({ model: "alternative", agreementWindow: { median: 40 } })` or
+ * `new Compute({ model: "alternative", agreementWindow: { lower: 20, upper: 40 } })` for the
+ * alternative. `getComputeOptions` gives the options from the manipulations.
+ *
+ * The agreement window is resolved once, in the constructor. An invalid window makes `setup` reject
+ * with a `ComputeError`, before WebR starts.
  *
  * `setup` and `runModel` each run once and return the same promise to every caller. A step that
  * fails, or exceeds its time limit, rejects with a `ComputeError` that names the step.
@@ -39,13 +51,18 @@ import { WebRDataJsNode } from "webr/dist/webR/robj";
 const SETUP_TIME_LIMIT = 3 * 60 * 1000;
 const MODEL_TIME_LIMIT = 3 * 60 * 1000;
 
+// Version of the R model: `FUNCTIONS` ("original") or `FUNCTIONS_ALTERNATIVE` ("alternative")
+export type MatchingModel = "original" | "alternative";
+
 // Limits of the agreement window, in percent. Outside 20-80%, simulations found no partner in the
 // window for many participants, as their own choices are not predictable enough.
+// `AGREEMENT_LIMITS` in `electron/config.js` repeats them.
 export const AGREEMENT_LIMITS = { lower: 20, upper: 80 };
 
 /**
  * How often, in percent of stage two trials, the partner should make the same choice as the
- * participant. 50% is what a partner choosing at random would give. Give either:
+ * participant. Used only by the alternative model. 50% is what a partner choosing at random would
+ * give. Give either:
  * - a range: `{ lower: 20, upper: 40 }` selects partners with agreement between 20% and 40%, or
  * - a median: `{ median: 40 }` selects partners within `width` of it, `width` being 10 unless
  *   given, so `{ median: 40 }` is 30-50% and `{ median: 40, width: 5 }` is 35-45%. The median is
@@ -57,12 +74,14 @@ export const AGREEMENT_LIMITS = { lower: 20, upper: 80 };
 export type AgreementWindow = { lower: number; upper: number } | { median: number; width?: number };
 
 // The original window: agreement between 30% and 50%
-export const DEFAULT_AGREEMENT_WINDOW: AgreementWindow = { lower: 30, upper: 50 };
+export const DEFAULT_AGREEMENT_WINDOW: { lower: number; upper: number } = { lower: 30, upper: 50 };
 
 /**
  * Convert an `AgreementWindow` to lower and upper proportions (0-1) for the R model, checking it
  * @param {AgreementWindow} agreementWindow the range or median, in percent
  * @return {{ lower: number, upper: number }} the bounds as proportions
+ * @throws {Error} if a range is not finite or lower is not below upper, a median is not a multiple
+ * of 10, a width is not above 0, or the window is not within `AGREEMENT_LIMITS`
  */
 export const resolveAgreementWindow = (agreementWindow: AgreementWindow): { lower: number; upper: number } => {
   let lower: number;
@@ -90,6 +109,56 @@ export const resolveAgreementWindow = (agreementWindow: AgreementWindow): { lowe
     );
   }
   return { lower: lower / 100, upper: upper / 100 };
+};
+
+// Options of the `Compute` constructor
+export type ComputeOptions = {
+  // Version of the R model, "original" unless given
+  model?: MatchingModel;
+  // Agreement window of the alternative model, `DEFAULT_AGREEMENT_WINDOW` unless given. Not used by
+  // the original model.
+  agreementWindow?: AgreementWindow;
+};
+
+// Manipulations read by `getComputeOptions`. On Gorilla they can be text, such as "true" or "40".
+type MatchingManipulations = {
+  useAlternativeMatching: unknown;
+  partnerSimilarityLower: unknown;
+  partnerSimilarityUpper: unknown;
+};
+
+/**
+ * Read a boolean manipulation, which Gorilla can give as the text "true" or "false"
+ * @param {unknown} value the manipulation value
+ * @return {boolean} true for `true` or the text "true", ignoring case and surrounding whitespace
+ */
+const isTrue = (value: unknown): boolean => value === true || String(value).trim().toLowerCase() === "true";
+
+/**
+ * Get the `Compute` options from the manipulations. The partner similarity range is used only with
+ * `useAlternativeMatching`. Otherwise it is ignored, and a console warning is logged if it differs
+ * from `DEFAULT_AGREEMENT_WINDOW`.
+ * @param {MatchingManipulations} manipulations the `useAlternativeMatching`,
+ * `partnerSimilarityLower` and `partnerSimilarityUpper` manipulations
+ * @return {ComputeOptions} the options. With `useAlternativeMatching`, an invalid range is passed
+ * on, and `setup` rejects.
+ */
+export const getComputeOptions = (manipulations: MatchingManipulations): ComputeOptions => {
+  // Gorilla gives number manipulations as text, so they are converted here
+  const lower = Number(manipulations.partnerSimilarityLower);
+  const upper = Number(manipulations.partnerSimilarityUpper);
+
+  if (isTrue(manipulations.useAlternativeMatching)) {
+    return { model: "alternative", agreementWindow: { lower, upper } };
+  }
+
+  if (lower !== DEFAULT_AGREEMENT_WINDOW.lower || upper !== DEFAULT_AGREEMENT_WINDOW.upper) {
+    consola.warn(
+      `partnerSimilarityLower and partnerSimilarityUpper (${manipulations.partnerSimilarityLower}-` +
+        `${manipulations.partnerSimilarityUpper}) are ignored, as useAlternativeMatching is false`
+    );
+  }
+  return { model: "original" };
 };
 
 // R packages loaded by the model script. Installed from the CDN when offline packages are not
@@ -265,9 +334,593 @@ const MODEL_DATA = `,ID,Trial,Option1_PPT,Option1_Partner,Option2_PPT,Option2_Pa
 125,NA,125,10,5,8,1,1,2,NA,NA,3
 126,NA,126,11,5,9,1,1,2,NA,NA,3`;
 
-// R model. Defines `model_wrapper`, then simulates the choices of every candidate
-// partner (`precan_df`) and their choice probabilities (`precan_probs`) when evaluated.
+// Original R model, used by default. Defines `model_wrapper`, then simulates the choices of every
+// candidate partner (`precan_df`) when evaluated.
 const FUNCTIONS = `
+# Barnby (2022) Inequality Aversion and Paranoia
+#
+# Joe Barnby joe.barnby@rhul.ac.uk 2022
+
+library(jsonlite)
+library(doParallel)
+library(dplyr)
+library(logger)
+
+# Phase 1 Fly Fitting -----------------------------------------------------
+
+matching_partner_incremental_fit <- function(phase1data, precan_df, shuffle = T, file_loc = F){
+
+  if(file_loc == T){
+    phase1data <- read.csv(phase1data)
+  } else {
+    phase1data <- phase1data
+  }
+
+    cat('NEWLINE *** FITTING PARTICIPANT ***NEWLINE')
+
+  phase1pars <- set_up_beliefs() %>%
+                incremental_fit(data = phase1data) %>%
+                marginalise()
+
+    cat('NEWLINE PARTICIPANT PARAMETERS ARE',phase1pars,'NEWLINE')
+    cat('NEWLINE *** CREATING OPTIMAL PARTNER ***NEWLINE')
+
+  participant_decisions <- simulate_phase_decisions(phase1pars,
+                                                      precan_df %>%
+                                                        mutate(ID = NA, Trial = 1:54, Phase = 2) %>%
+                                                        dplyr::select(ID, Trial, ppt1:par2, Phase, everything()),
+                                                      phase = 2)
+    bound_dfs <- participant_decisions %>%
+      cbind(precan_df %>% dplyr::select(-ppt1:-par2))
+    n_p <- length(bound_dfs %>% dplyr::select(-ppt1:-Ac))
+    similarity_vec <- rep(NA, n_p)
+    for(i in 1:n_p){
+      similarity_vec[i] <- bound_dfs %>%
+        mutate(correct = ifelse(Ac == bound_dfs[,(i+4)], 1, 0)) %>%
+        summarise(correct = sum(correct)/54) %>%
+        as.numeric()
+    }
+
+    index_part_1 <- which((similarity_vec > 0.3 & similarity_vec < 0.5), arr.ind = T)
+    index_part   <- sample(index_part_1, 1)
+
+    cat("NEWLINE PARTNER'S PARAMETERS ARE",colnames(bound_dfs)[index_part+5], "NEWLINENEWLINE")
+
+    partner_decisions <- bound_dfs %>%
+      dplyr::select(1:4, index_part+5) %>%
+      rename(Ac = 5)
+
+    if (shuffle == T) {
+      set.seed(156)
+      row <- sample(nrow(partner_decisions))
+      partner_decisions <- partner_decisions[row, ]
+      partner_decisions
+    }
+
+  return(list(
+    phase1pars, # Participant parameters
+    colnames(bound_dfs)[index_part + 5], # Partner parameters
+    partner_decisions # Partner decisions, phase 2
+  ))
+
+}
+
+matching_partner_phase2 <- function(Phase1Data, data, shuffle = F, file_loc = F){
+
+  if(file_loc == T){
+    exampleData <- read.csv(Phase1Data)
+  } else if(file_loc == F){
+    exampleData <- Phase1Data
+  }
+
+    cat('NEWLINENEWLINE *** ESTIMATING PARTICIPANT PREFERENCES ***NEWLINENEWLINE')
+
+  phase1ppt         <- fit_participant_pars_phase1(exampleData)
+  phase1par         <- phase1ppt
+
+    cat('NEWLINE PARTICIPANT PARAMETERS ARE',phase1par,'NEWLINE')
+    cat('NEWLINE *** CREATING OPTIMAL PARTNER ***NEWLINE')
+
+  partner_parms     <- gridsearch_for_partner_phase2(phase1par, data)
+  partner_parms
+
+    cat("NEWLINE PARTNER'S PARAMETERS ARE",partner_parms, "NEWLINE")
+    cat('NEWLINE *** SIMULATING PARTNER DECISIONS ***NEWLINENEWLINE')
+
+  partner_decisions <- simulate_phase_decisions(partner_parms, data)
+  partici_decisions <- simulate_phase_decisions(phase1ppt, data)
+
+    cat('NEWLINE Done NEWLINE')
+
+  if(shuffle == T){
+  set.seed(156)
+  row <- sample(nrow(partner_decisions))
+  partner_decisions <- partner_decisions[row,]
+  partner_decisions
+  }
+
+  return(list(PPTp = phase1ppt,
+              PARp = partner_parms,
+              PPTd = partici_decisions,
+              PARd = partner_decisions %>% rename(AcPar = 5)))
+
+}
+
+matching_partner_phase1 <- function(Phase1Data, data, file_loc = T, shuffle = T){
+
+  if(file_loc == T){
+
+  test_data_real <- read.csv(Phase1Data)
+
+  test_data_phase1 <- test_data_real %>%
+    as_tibble() %>%
+    rename(ID = Participant.Public.ID
+           ) %>%
+    mutate(ID = as.character(ID), Phase = 1) %>%
+    dplyr::select(ID, trial,
+                  s1 = playerPoints_option1, o1 = partnerPoints_option1,
+                  s2 = playerPoints_option2, o2 = partnerPoints_option2,
+                  PPTANS = selectedOption_player, Phase) %>%
+    filter(!is.na(trial)) %>%
+    slice(1:36) %>%
+    dplyr::select(ID, trial, s1:o2,PPTANS, Phase)
+    } else { test_data_phase1 <- as.data.frame(Phase1Data) %>% rename(PPTANS = 7)}
+
+    cat('NEWLINE *** CREATING OPTIMAL PARTNER ***NEWLINE')
+
+  partner_parms     <- gridsearch_for_partner_phase1(test_data_phase1)
+  partner_parms2    <- as.numeric(partner_parms[1:2])
+
+    cat("NEWLINE PARTNER'S PARAMETERS ARE",partner_parms, "NEWLINE")
+    cat('NEWLINE *** SIMULATING PARTNER DECISIONS ***NEWLINENEWLINE')
+
+  partner_decisions <- simulate_phase_decisions(partner_parms2, data, phase = 2)
+  partici_decisions <- test_data_phase1
+
+    cat('NEWLINE Done NEWLINE')
+
+  if(shuffle == T){
+  set.seed(156)
+  row <- sample(nrow(partner_decisions))
+  partner_decisions <- partner_decisions[row,]
+  partner_decisions
+  }
+
+  return(list(PARp = partner_parms,
+              PPTd = partici_decisions,
+              PARd = partner_decisions %>% rename(AcPar = 5)))
+
+}
+
+ABA_Phase1_Only <- function(parms, data, sim = 0){
+
+  # Initialise
+
+  res = 30; # resolution of belief grid
+  T1  = length(data %>% filter(Phase == 1) %>% rownames());  # trials for phase 1
+
+  #Phase 1
+  alpha            = parms[1];
+  beta             = parms[2];
+  alpha_v          = parms[3];
+  beta_v           = parms[4];
+
+  # grid for a subjects beliefs over their preferences in phase 1
+  #parameters space of alpha and beta
+  grid <- matlab::meshgrid(seq(0, res, 0.125),seq(-res, res, 0.25));
+  alpha_grid <- grid$x
+  beta_grid  <- grid$y
+
+  #generate standardised grid to form priors for preferences
+  pabg <- dnorm(alpha_grid,alpha,alpha_v)*dnorm(beta_grid,beta,beta_v);
+  pabg <- pabg / sum(as.vector(pabg));
+
+  # initialised dummy values
+
+  lik1        <- 0;   # likelihood for choices in phase 1
+  prob1       <- rep(NA, T1)
+  simA        <- rep(NA, T1)
+  LL          <- 0
+
+  # Phase 1 choices of the participant
+
+    for (t in 1:T1){
+
+    s1 = as.numeric(data[t, 3]/10);
+    o1 = as.numeric(data[t, 4]/10);
+    s2 = as.numeric(data[t, 5]/10);
+    o2 = as.numeric(data[t, 6]/10);
+
+    val1 = alpha_grid*s1 + beta_grid*max(s1-o1,0) ;
+    val2 = alpha_grid*s2 + beta_grid*max(s2-o2,0) ;
+
+    pchoose1=(1/(1+exp(-(val1 - val2)))); # probability of 1
+    tmp_ppt=pchoose1 * pabg;
+    subject_netp1 = sum(as.vector(tmp_ppt));
+    simA[t] = sample(c(1,2),1, prob = c(subject_netp1, 1-subject_netp1));
+
+      if (sim){
+        actual_choice = simA[t];
+      } else {
+        actual_choice = data[t, 7];
+      }
+
+      if (actual_choice==1){
+      lik1 = lik1 + log(subject_netp1); # log likelihood of 1
+      prob1[t] = subject_netp1;
+      } else {
+      lik1 = lik1 + log(1-subject_netp1);
+      prob1[t] = 1-subject_netp1;
+      }
+
+    }
+
+    LL = lik1
+
+      if(sim){
+      return(list(Actions = simA, Prob1 = prob1, LL = LL))
+      } else {
+      return(LL)
+      }
+
+} # end of function
+
+ABA_wrapper_Phase1_Only <- function(ParM, datAr, scbeta0=-1,details=0){
+
+  parM <- as.vector(ParM) # in case it's inputted in another format
+  parn <- length(parM)
+
+  if ((scbeta0[1] < 0) && !is.na(scbeta0)){
+    # i.e. a number, but not a valid scaled distr. param.,
+    # which means 'use default, weak regularizing priors'
+    scbeta0 <- matrix(c(1.05,1.05,0, 30,
+                        1.05,1.05,-30, 30,
+                        1.05,1.05,0.01, 10,
+                        1.05,1.05,0.01, 10
+    ),
+    nrow=4, ncol=parn)
+
+    if(details){
+      colnames(scbeta0) <-   c('alphappt', 'betappt', 'alphasd', 'betasd')
+      rownames(scbeta0) <-   c('ashape','bshape','min','max')
+    }
+  }
+
+  # Cacl. the log prior for MAP purposes etc, all calc'd in short form:
+  mSLPrior <- 0;
+  if (length(scbeta0)>1){
+    mSLPrior <- mSLPrior - sum(dbetasc( parM,
+                                        scbeta0[1,1:parn],scbeta0[2,1:parn],
+                                        scbeta0[3,1:parn],scbeta0[4,1:parn], log=TRUE));
+  }
+
+  if (!details){
+    if (mSLPrior == Inf){  # If we are in an a priori prohibited parameter region
+      # do not attempt to calculate the likelihood - it will be nonsense anyway.
+      return(Inf);
+    } else {
+      return(mSLPrior - ABA_Phase1_Only(ParM,datAr,sim=0))
+    }
+  } else {
+    res = list();
+    res[[2]] <- scbeta0;
+    res[[3]] <- ParM;        res[[4]] <- datAr;
+    if (mSLPrior == Inf){
+      res[[1]] <- Inf; res[[5]] <- NA;
+    } else {
+      res[[5]] <- ABA_Phase1_Only(ParM,datAr,sim=0);
+      res[[1]] <- mSLPrior - res[[5]];
+    }
+    names(res) <- c('sLP','scbeta0','par','dat','sLL')
+    return(res)
+  }
+
+
+} # end of function
+
+fit_participant_pars_phase1 <- function(data){
+
+    # Take phase 1 trials only
+    Phase1Trials<- data %>% filter(Phase == 1)
+
+    # Select some random starting pars
+    rand_par0    <- rep(NA, 4)
+    rand_par0[1] <- mysamp(1, 2, 4, 0, 30, 1000)
+    rand_par0[2] <- mysamp(1, 0, 4, -30, 30, 1000)
+    rand_par0[3] <- mysamp(1, 2, 4, 0, 10, 1000)
+    rand_par0[4] <- mysamp(1, 2, 4, 0, 10, 1000)
+
+    #SANNpar <- optim(rand_par0,
+    #                 ABA_wrapper_Phase1_Only,
+    #                 datAr = Phase1Trials,
+    #                 scbeta0 = -1,
+    #                 method = 'SANN',
+    #                 control = list(maxit = 100, trace = 100, temp = 100, REPORT = T))
+
+    #cat('NEWLINE SANN estimates are', SANNpar$par, 'NEWLINE')
+
+    OPTIMpar<- optim(rand_par0, #SANNpar$par,
+                     ABA_wrapper_Phase1_Only,
+                     datAr = Phase1Trials,
+                     scbeta0 = -1,
+                     control = list(maxit = 500, trace = 10, REPORT = T))
+
+    return(OPTIMpar$par)
+
+}
+
+gridsearch_for_partner_phase2 <- function(phase1par, data, cores = 4, res = 30, by = 1){
+
+  alpha = c(0, 5, 10, 15, 20)
+  beta = c(-30, -20, -10, 0, 10, 20, 30)
+  #res = 30
+  #by  = 1
+  mat = matrix(NA, length(alpha), length(beta))
+  cor = simulate_phase_decisions(phase1par, data) %>% rename(PPTANS = Ac)
+  doParallel::registerDoParallel(cores = cores)
+
+  for (i in 1:length(alpha)){
+    beta_sweep <- foreach (j = 1:length(beta), .combine = rbind)%dopar%{
+
+      test_run <- simulate_phase_decisions(c(alpha[i], beta[j]), data, phase = 2)
+      check_cor<- cbind(cor, test_run[,5])
+      check_cor %>%
+        mutate(Same = ifelse(PPTANS == Ac, 1, 0)) %>%
+        summarise(TotalCorrect = sum(Same)/54) %>%
+        as.numeric()
+
+    }
+
+    mat[i,] <- as.numeric(beta_sweep)
+
+  }
+
+  series_par <- which.min(c(mat[1,1],mat[5,4], mat[1,7]))
+  if(series_par == 1) {
+    Partner = 'Prosocial'; beta = -20; alpha = 0
+  }else if(series_par==2){
+    Partner = 'Individualist'; beta = 0; alpha = 20
+  }else{
+    Partner ='Competitive'; beta = 20; alpha = 0}
+
+  cat('NEWLINE PARTNER IS ',Partner,'NEWLINE')
+
+  return(c(alpha, beta))
+}
+
+gridsearch_for_partner_phase1 <- function(phase1_data, cores = 4){
+
+  alpha = c(0, 5, 10, 15, 20)
+  beta = c(-30, -20, -10, 0, 10, 20, 30)
+  mat = matrix(NA, length(alpha), length(beta))
+
+  doParallel::registerDoParallel(cores = cores)
+
+  for (i in 1:length(alpha)){
+    beta_sweep <- foreach (j = 1:length(beta), .combine = rbind)%dopar%{
+
+      test_run <- simulate_phase_decisions(c(alpha[i], beta[j]), phase1_data, phase = 1)
+      check_cor<- cbind(phase1_data, test_run[,5])
+      check_cor %>%
+        mutate(Same = ifelse(PPTANS == Ac, 1, 0)) %>%
+        summarise(TotalCorrect = sum(Same)/36) %>%
+        as.numeric()
+
+    }
+    mat[i,] <- as.numeric(beta_sweep)
+
+  }
+
+  series_par <- which.min(c(mat[1,1],mat[5,4], mat[1,7]))
+  if(series_par == 1) {Partner = 'Prosocial'; beta = -30; alpha = 0
+  }else if(series_par==2){ Partner = 'Individualist' ; beta = 0; alpha = 30
+  }else{Partner ='Competitive'; beta = 30; alpha = 0}
+
+  cat('NEWLINE PARTNER IS ',Partner,'NEWLINE')
+  return(c(alpha, beta, Partner))
+}
+
+simulate_phase_decisions <- function(parms, data, phase = 2){
+
+  # Initialise
+
+  res = 30; # resolution of belief grid
+  T1  = length(data %>% filter(Phase == phase) %>% rownames());  # trials for phase 1
+
+  #Phase 1
+  alpha            = as.numeric(parms[1])
+  beta             = as.numeric(parms[2])
+
+  # initialised dummy values
+  decisions        <- data.frame(
+    ppt1 = rep(NA, T1),
+    par1 = rep(NA, T1),
+    ppt2 = rep(NA, T1),
+    par2 = rep(NA, T1),
+    Ac   = rep(NA, T1)
+  )
+
+  if(length(parms) == 3){decisions$type = parms[3]}
+
+  # Phase 1 choices of the participant
+
+    for (t in 1:T1){
+
+    s1 = as.numeric(data[t, 3]/10);
+    o1 = as.numeric(data[t, 4]/10);
+    s2 = as.numeric(data[t, 5]/10);
+    o2 = as.numeric(data[t, 6]/10);
+
+    decisions[t, 1] = s1*10
+    decisions[t, 2] = o1*10
+    decisions[t, 3] = s2*10
+    decisions[t, 4] = o2*10
+
+    val1 = alpha*s1 + beta*max(s1-o1,0) ;
+    val2 = alpha*s2 + beta*max(s2-o2,0) ;
+
+    pchoose1=(1/(1+exp(-(val1 - val2)))); # probability of 1
+    simA = sample(c(1,2),1, prob = c(pchoose1, 1-pchoose1));
+
+    decisions[t, 5] = simA;
+
+    }
+
+      return(decisions)
+
+
+} # end of function
+
+precan_partners <- function(data){
+
+  limit             =  16
+  alpha             =  seq(0, limit, 2)
+  beta              =  seq(-limit, limit, 2)
+  partner_types     =  apply(expand.grid(alpha, beta), 1, paste, collapse=" ")
+  partner_exclude   =  rep(NA, limit)
+  partner_exclude2  =  rep(NA, limit)
+  for(i in 1:(limit+1)){partner_exclude[i] = paste(i-1, i-1, sep = ' ')}
+  for(i in 1:(limit))  {partner_exclude2[i]= paste(i, -i, sep = ' ')}
+  partner_types     =  setdiff(partner_types, c(partner_exclude, partner_exclude2))
+  partner_choices   =  list()
+
+  for (i in 1:length(alpha)){
+
+    beta_sweep <- foreach (j = 1:length(beta), .combine = rbind)%dopar%{
+
+      phasedecs <- simulate_phase_decisions(c(alpha[i], beta[j]), data, phase = 2) %>%
+        mutate(parsa = alpha[i], parsb = beta[j])
+
+    }
+
+    partner_choices[[i]] <- beta_sweep
+
+  }
+
+  for (i in 1:length(alpha)) {
+    partner_choices[[i]] <- split(partner_choices[[i]],partner_choices[[i]]$parsb)
+    for(j in 1:length(beta)){
+    colnames(partner_choices[[i]][[j]])[5] <- paste(partner_choices[[i]][[j]][1,6], partner_choices[[i]][[j]][1,7])
+    partner_choices[[1]][[1]] <- partner_choices[[1]][[1]] %>% mutate(partner_choices[[i]][[j]])
+    }
+  }
+
+  partner_choices_df <- partner_choices[[1]][[1]] %>%
+    dplyr::select(1:4,
+      all_of(partner_types)
+      )
+
+  return(partner_choices_df)
+}
+
+set_up_beliefs  <- function(){
+
+  grid <- matlab::meshgrid(seq(0, 30, 0.125),seq(-30, 30, 0.25));
+  alpha_grid <- grid$x
+  beta_grid  <- grid$y
+  #generate standardised grid to form priors for preferences
+  belief_grid <- dnorm(alpha_grid,15,10)*dnorm(beta_grid,0,10);
+  belief_grid <- belief_grid / sum(as.vector(belief_grid));
+
+  return(belief_grid)
+
+}
+
+incremental_fit <- function(belief_grid, data){
+
+    #parameters space of alpha and beta
+    grid <- matlab::meshgrid(seq(0, 30, 0.125),seq(-30, 30, 0.25));
+    alpha_grid <- grid$x
+    beta_grid  <- grid$y
+
+    for (t in 1:length(data[,1])){
+
+        s1 = as.numeric(data[t, 3]/10);
+        o1 = as.numeric(data[t, 4]/10);
+        s2 = as.numeric(data[t, 5]/10);
+        o2 = as.numeric(data[t, 6]/10);
+
+        val1 = alpha_grid*s1 + beta_grid*max(s1-o1,0) ;
+        val2 = alpha_grid*s2 + beta_grid*max(s2-o2,0) ;
+
+        subject_choice = data[t,7]
+
+          if (subject_choice==1){
+            pchoose2=(1./(1+exp(-(val1 - val2)))); # probability of 1
+          } else {
+            pchoose2=(1./(1+exp(-(val2 - val1)))); # probability of 2
+          }
+
+        belief_grid = pchoose2*belief_grid; # Bayes rule
+        belief_grid = belief_grid / sum(as.vector(belief_grid)); #normalised distribution
+
+    }
+
+    return(belief_grid)
+
+}
+
+marginalise <- function(belief_grid){
+
+  alpha_vec <- seq(0, 30, 0.125)
+  beta_vec  <- seq(-30, 30, 0.25)
+
+  alpha = colSums(belief_grid);
+  beta  = rowSums(belief_grid);
+
+  #find the indices of maximum likelihood after seeing the partner
+  Ia            = which.max(alpha)
+  Ib            = which.max(beta)
+  mu_alphapar   = alpha_vec[Ia];
+  mu_betapar    = beta_vec[Ib];
+
+  return(c(mu_alphapar, mu_betapar))
+
+}
+
+# Utility -----------------------------------------------------------------
+
+dbetasc <- function(x, shape1, shape2, lo=0, hi=1, ncp=0, log=FALSE){
+
+  xtr <- (x-lo)/(hi-lo); # will work even if hi<lo
+  if (log==FALSE) {
+    return( dbeta( xtr, shape1, shape2, ncp, log)/abs(hi-lo) );
+  }
+  else {
+    return( dbeta( xtr, shape1, shape2, ncp, log) - log(abs(hi-lo)) );
+  }
+}
+
+mysamp <- function(n, m, s, lwr, upr, nnorm) {
+  samp <- rnorm(nnorm, m, s)
+  samp <- samp[samp >= lwr & samp <= upr]
+  if (length(samp) >= n) {
+    return(sample(samp, n))
+  }
+  stop(simpleError("Not enough values to sample from. Try increasing nnorm."))
+}
+
+# Wrapper function to load in existing variables and data
+model_wrapper <- function(participant_responses) {
+  return(
+    matching_partner_incremental_fit(
+        phase1data = participant_responses,
+        precan_df,
+        shuffle = T,
+        file_loc = F)
+  )
+}
+
+# Setup -----------------------------------------------------------------
+full_data <- read.csv(text = paste0("${MODEL_DATA}")) %>% dplyr::select(-X)
+precan_df <- precan_partners(full_data)
+`;
+
+// R model used with `useAlternativeMatching` (the collaborator's alternative version, see the file
+// comment). Defines `model_wrapper`, which also takes the agreement window, then simulates the
+// choices of every candidate partner (`precan_df`) and their choice probabilities (`precan_probs`)
+// when evaluated.
+const FUNCTIONS_ALTERNATIVE = `
 # Barnby (2022) Inequality Aversion and Paranoia
 #
 # Joe Barnby joe.barnby@rhul.ac.uk 2022
@@ -944,7 +1597,8 @@ const runStepSync = <T>(step: string, action: () => T): T => {
 const isFiniteNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
 /**
- * Runs the R model in the browser with WebR
+ * Runs the R model in the browser with WebR. The version of the R model is set by the constructor
+ * options.
  */
 class Compute {
   private webR: WebR;
@@ -956,19 +1610,30 @@ class Compute {
   private setupResult?: Promise<number>;
   private modelResult?: Promise<ModelResult>;
 
-  // Agreement window, checked and converted to proportions by `resolveAgreementWindow`
-  private agreementWindow: AgreementWindow;
+  // Version of the R model
+  public readonly model: MatchingModel;
+
+  // Agreement window of the alternative model as proportions (0-1), or the error from checking it,
+  // which `setup` reports. Neither is set for the original model.
+  private agreement?: { lower: number; upper: number };
+  private agreementError?: unknown;
 
   /**
    * Create the WebR instance. Without offline packages, WebR uses its default CDN and package
    * repository.
-   * @param {AgreementWindow} agreementWindow how often the partner should agree with the participant,
-   * as a range (`{ lower: 20, upper: 40 }`) or a median (`{ median: 40 }`), in percent. Defaults to
-   * 30-50%. The window must lie within 20-80% (`AGREEMENT_LIMITS`). It is checked by `setup`, so an
-   * invalid window is shown on the error screen.
+   * @param {ComputeOptions} options the version of the R model, "original" unless given, and the
+   * agreement window of the alternative model. The window is resolved here. If it is invalid, the
+   * error is kept and `setup` rejects with it.
    */
-  constructor(agreementWindow: AgreementWindow = DEFAULT_AGREEMENT_WINDOW) {
-    this.agreementWindow = agreementWindow;
+  constructor(options: ComputeOptions = {}) {
+    this.model = options.model ?? "original";
+    if (this.model === "alternative") {
+      try {
+        this.agreement = resolveAgreementWindow(options.agreementWindow ?? DEFAULT_AGREEMENT_WINDOW);
+      } catch (error) {
+        this.agreementError = error;
+      }
+    }
     this.offline = shouldUseOfflinePackages();
     this.webR = new WebR(
       this.offline
@@ -982,7 +1647,8 @@ class Compute {
 
   /**
    * Start WebR, install and check the R packages, and evaluate the model script. Only the first
-   * call starts the setup; later calls return the same promise.
+   * call starts the setup; later calls return the same promise. Rejects before WebR starts if the
+   * agreement window is invalid.
    * @return {Promise<number>} resolves with the setup duration in ms when the model is ready to run
    */
   public setup(): Promise<number> {
@@ -1002,16 +1668,36 @@ class Compute {
   }
 
   /**
+   * The model version and agreement window, recorded with the model parameters
+   * @return {{ model: MatchingModel, agreementLower: number, agreementUpper: number }} the agreement
+   * bounds are in percent, and NaN for the original model or an invalid window
+   */
+  public get matching(): { model: MatchingModel; agreementLower: number; agreementUpper: number } {
+    // Proportions such as 0.35 are not exact, so round to 0.1 percent
+    const toPercent = (proportion?: number) => (proportion === undefined ? NaN : Math.round(proportion * 1000) / 10);
+    return {
+      model: this.model,
+      agreementLower: toPercent(this.agreement?.lower),
+      agreementUpper: toPercent(this.agreement?.upper),
+    };
+  }
+
+  /**
    * Run the setup steps in order
    * @return {Promise<number>} the setup duration in ms
    */
   private async runSetup(): Promise<number> {
+    // Check the agreement window before starting WebR
+    if (this.agreementError !== undefined) {
+      runStepSync("checking the agreement window", () => {
+        throw this.agreementError;
+      });
+    }
+
     const startTime = performance.now();
     const timeLeft = () => SETUP_TIME_LIMIT - (performance.now() - startTime);
 
-    runStepSync("checking the agreement window", () => resolveAgreementWindow(this.agreementWindow));
-
-    consola.start(`Setting up WebR with ${this.offline ? "offline" : "online"} packages...`);
+    consola.start(`Setting up WebR (${this.model} model) with ${this.offline ? "offline" : "online"} packages...`);
     await runStep("starting WebR", timeLeft(), () => this.webR.init());
 
     await runStep("installing the R packages", timeLeft(), () =>
@@ -1027,7 +1713,9 @@ class Compute {
       }
     });
 
-    await runStep("loading the model script", timeLeft(), () => this.webR.evalRVoid(FUNCTIONS));
+    // Both scripts define `model_wrapper`, so only the chosen one is evaluated
+    const script = this.model === "alternative" ? FUNCTIONS_ALTERNATIVE : FUNCTIONS;
+    await runStep("loading the model script", timeLeft(), () => this.webR.evalRVoid(script));
 
     const duration = performance.now() - startTime;
     consola.success(`WebR setup complete after ${Math.round(duration)}ms`);
@@ -1043,14 +1731,22 @@ class Compute {
     await this.setup();
 
     const startTime = performance.now();
-    const { lower, upper } = resolveAgreementWindow(this.agreementWindow);
-    consola.start(`Running the partner model (agreement ${Math.round(lower * 100)}-${Math.round(upper * 100)}%)...`);
+    const { agreementLower, agreementUpper } = this.matching;
+    consola.start(
+      this.agreement
+        ? `Running the alternative partner model (agreement ${agreementLower}-${agreementUpper}%)...`
+        : "Running the partner model..."
+    );
     const response = await runStep("running the model", MODEL_TIME_LIMIT, async () => {
-      // The choices are passed as a JSON string bound to `choices` in the evaluation environment,
-      // with the agreement window bound to `lower` and `upper`
-      const result = await this.webR.evalR("model_wrapper(fromJSON(choices), lower, upper)", {
-        env: { choices: JSON.stringify(choices), lower, upper },
-      });
+      // The choices are passed as a JSON string bound to `choices` in the evaluation environment. The
+      // alternative model also takes its agreement window, bound to `lower` and `upper`.
+      const result = this.agreement
+        ? await this.webR.evalR("model_wrapper(fromJSON(choices), lower, upper)", {
+            env: { choices: JSON.stringify(choices), ...this.agreement },
+          })
+        : await this.webR.evalR("model_wrapper(fromJSON(choices))", {
+            env: { choices: JSON.stringify(choices) },
+          });
       try {
         return (await result.toJs()) as WebRDataJsNode;
       } finally {

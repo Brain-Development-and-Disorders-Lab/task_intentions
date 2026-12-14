@@ -103,3 +103,33 @@ test("check the Classification handler", async () => {
   // Validate the stored responses
   expect(dataframe.questionnaireResponseClassification).toBe("Prosocial");
 });
+
+// Loading handler
+describe("Loading handler", () => {
+  beforeEach(() => {
+    (window as unknown as { Compute: unknown }).Compute = {
+      matching: { model: "alternative", agreementLower: 20, agreementUpper: 40 },
+    };
+  });
+
+  test("records the parameters with the R model and its agreement window", () => {
+    handler.loading(true, [1, -0.25], [16, 8], 0, 4321);
+
+    const dataframe = handler.getDataframe();
+    expect(dataframe.server_alpha_ppt).toBe(1);
+    expect(dataframe.server_beta_par).toBe(8);
+    expect(dataframe.matching_model).toBe("alternative");
+    expect(dataframe.agreement_lower).toBe(20);
+    expect(dataframe.agreement_upper).toBe(40);
+    expect(dataframe.operationDuration).toBe(4321);
+  });
+
+  test("records no model without parameters", () => {
+    handler.loading(false, [], [], 1234, 0);
+
+    const dataframe = handler.getDataframe();
+    expect(dataframe.matching_model).toBe("");
+    expect(dataframe.agreement_lower).toBeNaN();
+    expect(dataframe.setupDuration).toBe(1234);
+  });
+});

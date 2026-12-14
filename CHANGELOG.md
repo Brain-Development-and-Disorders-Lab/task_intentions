@@ -12,7 +12,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Release workflow: pushing a version tag builds both apps and the Gorilla bundle and publishes them as a GitHub release.
 - Test that `electron/config.default.json` matches the manipulations and features in `src/configuration.ts`.
 - The desktop app checks the `partner` value in `config.json`, which must be `"default"` or `"test"`.
-- `partnerSimilarityLower` and `partnerSimilarityUpper` set the range of the stage-two partner's agreement with the participant (default 30-50%, within 20-80%).
+- `useAlternativeMatching` generates the stage-two partner with the alternative partner model. The original model is still the default. Differences from the original: each partner's agreement is compared with that partner, not the previous one; partners are simulated on the 54 stage-two trials, not the first 54 rows of the model data; agreement is the expected agreement from both players' choice probabilities; a single eligible partner is drawn correctly, and with none, the partner closest to the middle of the range is used; the partner's shown choices are redrawn until their agreement is in range; and the partner grid uses steps of 1 (528 partners).
+- `partnerSimilarityLower` and `partnerSimilarityUpper` set the range of the stage-two partner's agreement with the participant for the alternative model (default 30-50%, within 20-80%). Without `useAlternativeMatching` they are ignored, with a console warning if they are not the defaults. With `useAlternativeMatching`, an invalid range shows the error screen before WebR starts. The desktop app checks the range at startup when `useAlternativeMatching` is `true`.
+- `matching_model`, `agreement_lower` and `agreement_upper` columns record which model generated the stage-two partner and its agreement range in percent (`NaN` for the original model).
 - Optional `bindings` section in the desktop app's `config.json` to change the button-box, MRI trigger and facilitator keys without rebuilding. Each key must be a single character, and no two may be the same.
 
 ### Changed
@@ -22,7 +24,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - One webpack configuration replaces the separate common, development and production configurations. Gulp is removed.
 - Build commands are `build:gorilla`, `build:macos` and `build:windows`.
 - CI runs lint, type check, tests and build in one job.
-- New partner model. Each partner's agreement is compared with that partner, not the previous one; partners are simulated on the 54 stage-two trials, not the first 54 rows of the model data; agreement is the expected agreement from both players' choice probabilities; a single eligible partner is drawn correctly, and with none, the partner closest to the middle of the range is used; the partner's shown choices are redrawn until their agreement is in range; and the partner grid uses steps of 1 (528 partners). 18 of the 54 stage-two point pairs, and the partner parameters (`server_alpha_par`, `server_beta_par`), can differ from earlier versions.
 - The `useOfflinePackages` manipulation is removed. WebR and the R packages are loaded from the build in the desktop app and the development server, and from the r-wasm CDN on Gorilla. An existing `useOfflinePackages` manipulation in Gorilla is ignored.
 - Unused configuration (`cyberball.partnerMargin`, `cyberball.participantBottomMargin`, `statusDisplay`), types, and the `eslint-config-google` and `@types/jest-axe` dependencies are removed.
 - The partner of each stage is set when matching starts, instead of by a flag set by the trials.
