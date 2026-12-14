@@ -127,7 +127,7 @@ jsPsych.plugins[Configuration.studyName] = {
       server_beta_ppt: NaN,
       server_alpha_par: NaN,
       server_beta_par: NaN,
-      // R model and agreement window that generated the partner, recorded with the parameters
+      // R model version and agreement window
       matching_model: "",
       agreement_lower: NaN,
       agreement_upper: NaN,

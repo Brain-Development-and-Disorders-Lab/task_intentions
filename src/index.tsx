@@ -85,9 +85,7 @@ for (const [key, value] of Object.entries(generateStatuses())) {
 // Save the data (Electron) on any uncaught error, which `neurocog` shows on its error screen
 window.addEventListener("error", saveDataOnError);
 
-// `useAlternativeMatching` selects the R model, and `partnerSimilarityLower` and
-// `partnerSimilarityUpper` set the agreement window of the alternative model. An invalid window
-// makes the setup reject.
+// The R model version and agreement window are set by the manipulations
 // Start the WebR setup. A failure is only logged here, as jsPsych may not have started yet; the first
 // loading screen waits for the setup and shows the error screen.
 window.Compute = new Compute(getComputeOptions(manipulations));

@@ -5,9 +5,8 @@
  * `config.json` may contain any subset of the settings in `config.default.json`. An unknown
  * section or setting, a value of the wrong type, or a value not listed in `ALLOWED_VALUES` is an
  * error. Each key binding must be a single character, and no two bindings may share a key. With
- * `useAlternativeMatching`, the partner similarity range must lie within `AGREEMENT_LIMITS`, as in
- * `resolveAgreementWindow` in `src/classes/Compute.ts`. Without it, the range is not checked, as it
- * is not used, and the task only warns about it in the console if it differs from the defaults.
+ * `useAlternativeMatching`, the partner similarity range must lie within `AGREEMENT_LIMITS`, with
+ * the lower bound below the upper.
  *
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
@@ -16,7 +15,7 @@ const path = require("path");
 
 const DEFAULTS = JSON.parse(fs.readFileSync(path.join(__dirname, "config.default.json"), "utf8"));
 
-// Limits, in percent, of the partner similarity range (`AGREEMENT_LIMITS` in `src/classes/Compute.ts`)
+// Limits of the partner similarity range, in percent, as in `src/classes/Compute.ts`
 const AGREEMENT_LIMITS = { lower: 20, upper: 80 };
 
 // Settings that accept only some values
@@ -70,7 +69,7 @@ const loadConfig = configPath => {
 
   const manipulations = { ...DEFAULTS.manipulations, ...file.manipulations };
 
-  // Check the range when it is used, so the app does not start with a range the model rejects
+  // The range is used only by the alternative model
   if (manipulations.useAlternativeMatching) {
     const { partnerSimilarityLower: lower, partnerSimilarityUpper: upper } = manipulations;
     if (!Number.isFinite(lower) || !Number.isFinite(upper) || lower >= upper) {

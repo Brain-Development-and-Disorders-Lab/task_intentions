@@ -24,12 +24,9 @@ export const Configuration = {
     // Navigate with the button box keys in `src/bindings.ts` and show the waiting screens
     useButtonInput: false,
 
-    // Generate the stage two partner with the alternative R model (`FUNCTIONS_ALTERNATIVE` in
-    // `src/classes/Compute.ts`), rather than the original
+    // Generate the stage two partner with the alternative R model
     useAlternativeMatching: false,
-    // Range, in percent of stage two trials, of the stage two partner's agreement with the
-    // participant's choices, within 20-80. Only used with `useAlternativeMatching`. Otherwise
-    // ignored, with a warning in the console if not the defaults.
+    // Agreement window of the alternative model, in percent of stage two trials, within 20-80
     partnerSimilarityLower: 30,
     partnerSimilarityUpper: 50,
 

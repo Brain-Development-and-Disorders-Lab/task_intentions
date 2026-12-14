@@ -11,7 +11,7 @@ import { Configuration } from "src/configuration";
 import { BINDINGS } from "src/bindings";
 import { AGREEMENT_LIMITS, resolveAgreementWindow } from "src/classes/Compute";
 
-// `src/classes/Compute` creates WebR only when a `Compute` is created, but imports it
+// Imported by `src/classes/Compute`
 jest.mock("webr");
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires

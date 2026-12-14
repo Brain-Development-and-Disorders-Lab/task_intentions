@@ -1,7 +1,7 @@
 /**
  * @file Tests for the `Compute` class, with WebR mocked: the WebR setup steps, the model run, the
- * checks on the model result, the time limits, and the errors reported for each step; then the
- * alternative model, its agreement window, and the options read from the manipulations.
+ * checks on the model result, the time limits, the errors reported for each step, the alternative
+ * model, and `getComputeOptions`.
  * @author Henry Burgess <henry.burgess@wustl.edu>
  */
 import Compute, {
