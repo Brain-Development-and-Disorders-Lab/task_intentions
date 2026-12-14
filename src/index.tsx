@@ -36,7 +36,7 @@ import { BINDINGS } from "src/bindings";
 import consola from "consola";
 import { v4 as uuidv4 } from "uuid";
 import { Experiment } from "neurocog";
-import Compute from "src/classes/Compute";
+import Compute, { getComputeOptions } from "src/classes/Compute";
 
 // jsPsych plugins used in the timeline
 import "jspsych/plugins/jspsych-fullscreen";
@@ -85,9 +85,10 @@ for (const [key, value] of Object.entries(generateStatuses())) {
 // Save the data (Electron) on any uncaught error, which `neurocog` shows on its error screen
 window.addEventListener("error", saveDataOnError);
 
+// The R model version and agreement window are set by the manipulations
 // Start the WebR setup. A failure is only logged here, as jsPsych may not have started yet; the first
 // loading screen waits for the setup and shows the error screen.
-window.Compute = new Compute();
+window.Compute = new Compute(getComputeOptions(manipulations));
 window.Compute.setup().catch(error => consola.error(error));
 
 // Avatars are generated from their name, so add the time to give each run different partner avatars

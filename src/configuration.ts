@@ -24,6 +24,12 @@ export const Configuration = {
     // Navigate with the button box keys in `src/bindings.ts` and show the waiting screens
     useButtonInput: false,
 
+    // Generate the stage two partner with the alternative R model
+    useAlternativeMatching: false,
+    // Agreement window of the alternative model, in percent of stage two trials, within 20-80
+    partnerSimilarityLower: 30,
+    partnerSimilarityUpper: 50,
+
     // Social status questionnaire before the games
     enableSocialStatusQuestionnaire: false,
     // Screentime, DASS-21, demographics and resources screens at the end

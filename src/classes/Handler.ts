@@ -144,7 +144,8 @@ class Handler {
   /**
    * Record the results of a 'Loading' screen, and the status values of the participant and every
    * partner
-   * @param {boolean} storeParameters whether the model ran, so the parameters should be recorded
+   * @param {boolean} storeParameters whether the model ran, so its parameters, version and agreement
+   * window should be recorded
    * @param {number[]} participantParameters participant's model parameters, [alpha, beta]
    * @param {number[]} partnerParameters partner's model parameters, [alpha, beta]
    * @param {number} setupDuration duration of the WebR setup in ms, or 0
@@ -164,6 +165,11 @@ class Handler {
 
       this.dataframe.server_alpha_par = partnerParameters[0];
       this.dataframe.server_beta_par = partnerParameters[1];
+
+      const { model, agreementLower, agreementUpper } = window.Compute.matching;
+      this.dataframe.matching_model = model;
+      this.dataframe.agreement_lower = agreementLower;
+      this.dataframe.agreement_upper = agreementUpper;
     }
 
     this.dataframe.setupDuration = 0;

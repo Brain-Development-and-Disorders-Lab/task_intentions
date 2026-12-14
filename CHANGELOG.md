@@ -12,6 +12,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Release workflow: pushing a version tag builds both apps and the Gorilla bundle and publishes them as a GitHub release.
 - Test that `electron/config.default.json` matches the manipulations and features in `src/configuration.ts`.
 - The desktop app checks the `partner` value in `config.json`, which must be `"default"` or `"test"`.
+- Alternative partner model, enabled with `useAlternativeMatching`; the original model remains the default. It selects the partner by the expected agreement of both players' choice probabilities, within a configurable agreement window, from a finer partner grid.
+- `partnerSimilarityLower` and `partnerSimilarityUpper` set the range of the stage-two partner's agreement with the participant for the alternative model (default 30-50%, within 20-80%). They are ignored without `useAlternativeMatching`. An invalid range shows the error screen, and the desktop app does not start.
+- `matching_model`, `agreement_lower` and `agreement_upper` columns record which model generated the stage-two partner and its agreement range in percent (`NaN` for the original model).
 - Optional `bindings` section in the desktop app's `config.json` to change the button-box, MRI trigger and facilitator keys without rebuilding. Each key must be a single character, and no two may be the same.
 
 ### Changed
